@@ -27,6 +27,11 @@ func NewResumeHandler(svc ResumeServiceInterface) *ResumeHandler {
 }
 
 func (h *ResumeHandler) UploadResume(c *gin.Context) {
+	if !parseLimitedMultipartForm(c, MaxResumeUploadBytes) {
+		return
+	}
+	defer removeMultipartForm(c)
+
 	file, err := c.FormFile("resume")
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "resume file is required"})

@@ -3,6 +3,8 @@ package handlers_test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -14,8 +16,45 @@ import (
 	"google.golang.org/grpc/status"
 
 	"backend/internal/handlers"
+	"backend/internal/middleware"
 	"backend/internal/models"
 )
+
+var (
+	validJPEGBytes = []byte{0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 'J', 'F', 'I', 'F', 0x00}
+	validPNGBytes  = []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
+	validWebPBytes = []byte("RIFF\x24\x00\x00\x00WEBPVP8 \x18\x00\x00\x00")
+)
+
+type zeroReader struct{}
+
+func (zeroReader) Read(p []byte) (int, error) {
+	clear(p)
+	return len(p), nil
+}
+
+// streamMultipartFile builds a multipart/form-data reader with an unknown
+// Content-Length (-1 when passed to httptest.NewRequest) containing the given
+// form fields plus a file whose body consists of header followed by padBytes
+// zero bytes.
+func streamMultipartFile(fields map[string]string, fileField, filename string, header []byte, padBytes int64) (io.Reader, string) {
+	boundary := "test-stream-boundary-12345"
+
+	var prefix bytes.Buffer
+	for k, v := range fields {
+		fmt.Fprintf(&prefix, "--%s\r\nContent-Disposition: form-data; name=%q\r\n\r\n%s\r\n", boundary, k, v)
+	}
+	fmt.Fprintf(&prefix, "--%s\r\nContent-Disposition: form-data; name=%q; filename=%q\r\nContent-Type: application/octet-stream\r\n\r\n", boundary, fileField, filename)
+	prefix.Write(header)
+
+	suffix := fmt.Sprintf("\r\n--%s--\r\n", boundary)
+	reader := io.MultiReader(
+		bytes.NewReader(prefix.Bytes()),
+		io.LimitReader(zeroReader{}, padBytes),
+		strings.NewReader(suffix),
+	)
+	return reader, "multipart/form-data; boundary=" + boundary
+}
 
 // mockArtworkService simulates the service layer
 type mockArtworkService struct {
@@ -29,10 +68,12 @@ type mockArtworkService struct {
 	updateInput  models.ArtworkUpdate
 
 	// Recorded argument of the last CreateArtwork call
-	created models.Artwork
+	createCalled bool
+	created      models.Artwork
 }
 
 func (m *mockArtworkService) CreateArtwork(artwork models.Artwork, file *multipart.FileHeader) error {
+	m.createCalled = true
 	m.created = artwork
 	return m.createErr
 }
@@ -158,28 +199,45 @@ func TestArtworkHandler_UpdateArtwork_InvalidJSON(t *testing.T) {
 	}
 }
 
-func TestArtworkHandler_CreateArtwork_GeneratesUniqueSlug(t *testing.T) {
+// performCreateArtwork sends a multipart POST /api/artworks request and returns
+// the recorded response. When filename is empty, no "image" file part is added.
+func performCreateArtwork(t *testing.T, svc *mockArtworkService, fields map[string]string, filename string, content []byte) *httptest.ResponseRecorder {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 
 	body := &bytes.Buffer{}
 	writer := multipart.NewWriter(body)
-	writer.WriteField("title", "  Café Noir: Concept #2!  ")
-	part, _ := writer.CreateFormFile("image", "test.jpg")
-	part.Write([]byte("dummy image content"))
+	for k, v := range fields {
+		if err := writer.WriteField(k, v); err != nil {
+			t.Fatalf("failed to write field %q: %v", k, err)
+		}
+	}
+	if filename != "" {
+		part, err := writer.CreateFormFile("image", filename)
+		if err != nil {
+			t.Fatalf("failed to create form file: %v", err)
+		}
+		if _, err := part.Write(content); err != nil {
+			t.Fatalf("failed to write file content: %v", err)
+		}
+	}
 	writer.Close()
 
 	c.Request = httptest.NewRequest("POST", "/api/artworks", body)
 	c.Request.Header.Set("Content-Type", writer.FormDataContentType())
 
-	mockSvc := &mockArtworkService{}
-	h := handlers.NewArtworkHandler(mockSvc)
+	handlers.NewArtworkHandler(svc).CreateArtwork(c)
+	return w
+}
 
-	h.CreateArtwork(c)
+func TestArtworkHandler_CreateArtwork_GeneratesUniqueSlug(t *testing.T) {
+	mockSvc := &mockArtworkService{}
+	w := performCreateArtwork(t, mockSvc, map[string]string{"title": "  Café Noir: Concept #2!  "}, "test.jpg", validJPEGBytes)
 
 	if w.Code != http.StatusCreated {
-		t.Fatalf("expected 201 Created, got %d", w.Code)
+		t.Fatalf("expected 201 Created, got %d (body: %s)", w.Code, w.Body.String())
 	}
 	if len(mockSvc.created.ID) < 8 {
 		t.Fatalf("expected a generated ID, got %q", mockSvc.created.ID)
@@ -191,78 +249,133 @@ func TestArtworkHandler_CreateArtwork_GeneratesUniqueSlug(t *testing.T) {
 }
 
 func TestArtworkHandler_CreateArtwork_MissingTitle(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	w := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(w)
-
-	// Create a multipart form with missing title
-	body := &bytes.Buffer{}
-	writer := multipart.NewWriter(body)
-	writer.WriteField("category", "concept") // missing title
-	// add a dummy file
-	part, _ := writer.CreateFormFile("image", "test.jpg")
-	part.Write([]byte("dummy image content"))
-	writer.Close()
-
-	c.Request = httptest.NewRequest("POST", "/api/artworks", body)
-	c.Request.Header.Set("Content-Type", writer.FormDataContentType())
-
 	mockSvc := &mockArtworkService{}
-	h := handlers.NewArtworkHandler(mockSvc)
-
-	h.CreateArtwork(c)
+	w := performCreateArtwork(t, mockSvc, map[string]string{"category": "concept"}, "test.jpg", validJPEGBytes)
 
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 Bad Request, got %d", w.Code)
+	}
+	if mockSvc.createCalled {
+		t.Fatal("service must not be called when title is missing")
 	}
 }
 
 func TestArtworkHandler_CreateArtwork_MissingFile(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	w := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(w)
-
-	body := &bytes.Buffer{}
-	writer := multipart.NewWriter(body)
-	writer.WriteField("title", "Test Title")
-	// missing file
-	writer.Close()
-
-	c.Request = httptest.NewRequest("POST", "/api/artworks", body)
-	c.Request.Header.Set("Content-Type", writer.FormDataContentType())
-
 	mockSvc := &mockArtworkService{}
-	h := handlers.NewArtworkHandler(mockSvc)
-
-	h.CreateArtwork(c)
+	w := performCreateArtwork(t, mockSvc, map[string]string{"title": "Test Title"}, "", nil)
 
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 Bad Request, got %d", w.Code)
 	}
+	if mockSvc.createCalled {
+		t.Fatal("service must not be called when image file is missing")
+	}
 }
 
 func TestArtworkHandler_CreateArtwork_Success(t *testing.T) {
+	cases := []struct {
+		name     string
+		filename string
+		content  []byte
+	}{
+		{"jpeg", "art.jpg", validJPEGBytes},
+		{"png", "art.png", validPNGBytes},
+		{"webp", "art.webp", validWebPBytes},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			mockSvc := &mockArtworkService{}
+			w := performCreateArtwork(t, mockSvc, map[string]string{"title": "Test Title"}, tc.filename, tc.content)
+
+			if w.Code != http.StatusCreated {
+				t.Fatalf("expected 201 Created, got %d (body: %s)", w.Code, w.Body.String())
+			}
+			if !mockSvc.createCalled {
+				t.Fatal("expected service to be called for valid image")
+			}
+		})
+	}
+}
+
+func TestArtworkHandler_CreateArtwork_RejectsNonImage(t *testing.T) {
+	cases := []struct {
+		name     string
+		filename string
+		content  []byte
+	}{
+		{"plain text disguised as jpg", "fake.jpg", []byte("dummy image content")},
+		{"pdf disguised as png", "cv.png", []byte("%PDF-1.4 dummy pdf")},
+		{"empty file", "empty.png", []byte{}},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			mockSvc := &mockArtworkService{}
+			w := performCreateArtwork(t, mockSvc, map[string]string{"title": "Test Title"}, tc.filename, tc.content)
+
+			if w.Code != http.StatusBadRequest {
+				t.Fatalf("expected 400 Bad Request, got %d (body: %s)", w.Code, w.Body.String())
+			}
+			if mockSvc.createCalled {
+				t.Fatal("service must not be called for non-image upload")
+			}
+		})
+	}
+}
+
+func TestArtworkHandler_CreateArtwork_PayloadTooLarge(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	w := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(w)
-
-	body := &bytes.Buffer{}
-	writer := multipart.NewWriter(body)
-	writer.WriteField("title", "Test Title")
-	part, _ := writer.CreateFormFile("image", "test.jpg")
-	part.Write([]byte("dummy image content"))
-	writer.Close()
-
-	c.Request = httptest.NewRequest("POST", "/api/artworks", body)
-	c.Request.Header.Set("Content-Type", writer.FormDataContentType())
+	r := gin.New()
+	r.MaxMultipartMemory = 8 << 20
 
 	mockSvc := &mockArtworkService{}
 	h := handlers.NewArtworkHandler(mockSvc)
+	r.POST("/api/artworks", middleware.MaxBodySize(handlers.MaxArtworkUploadBytes), h.CreateArtwork)
 
-	h.CreateArtwork(c)
+	body, contentType := streamMultipartFile(
+		map[string]string{"title": "Huge Painting"},
+		"image", "huge.png",
+		validPNGBytes,
+		handlers.MaxArtworkUploadBytes+1,
+	)
 
-	if w.Code != http.StatusCreated {
-		t.Fatalf("expected 201 Created, got %d", w.Code)
+	req := httptest.NewRequest("POST", "/api/artworks", body)
+	req.Header.Set("Content-Type", contentType)
+
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("expected 413 Payload Too Large, got %d (body: %s)", w.Code, w.Body.String())
+	}
+	if mockSvc.createCalled {
+		t.Fatal("service must not be called when upload exceeds size limit")
+	}
+}
+
+func TestArtworkHandler_UpdateArtwork_PayloadTooLarge(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Params = []gin.Param{{Key: "id", Value: "123"}}
+
+	oversized := io.MultiReader(
+		strings.NewReader(`{"title":"`),
+		io.LimitReader(strings.NewReader(strings.Repeat("a", int(handlers.MaxJSONBodyBytes+16))), handlers.MaxJSONBodyBytes+16),
+		strings.NewReader(`"}`),
+	)
+	c.Request = httptest.NewRequest("PUT", "/api/artworks/123", oversized)
+	c.Request.Header.Set("Content-Type", "application/json")
+
+	mockSvc := &mockArtworkService{}
+	handlers.NewArtworkHandler(mockSvc).UpdateArtwork(c)
+
+	if w.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("expected 413 Payload Too Large, got %d (body: %s)", w.Code, w.Body.String())
+	}
+	if mockSvc.updateCalled {
+		t.Fatal("service must not be called when JSON body exceeds limit")
 	}
 }
 

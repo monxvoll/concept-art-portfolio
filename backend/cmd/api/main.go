@@ -55,6 +55,8 @@ func main() {
 	resumeHandler := handlers.NewResumeHandler(resumeSvc)
 
 	r := gin.Default()
+	// Buffer up to 8 MiB of multipart uploads in RAM before spilling to temp files.
+	r.MaxMultipartMemory = 8 << 20
 
 	// CORS: only the configured frontend origin may call the API
 	r.Use(middleware.CORS(cfg.FrontendOrigin))
@@ -73,10 +75,10 @@ func main() {
 	protected := api.Group("/")
 	protected.Use(authMiddleware)
 	{
-		protected.POST("/artworks", artworkHandler.CreateArtwork)
-		protected.PUT("/artworks/:id", artworkHandler.UpdateArtwork)
+		protected.POST("/artworks", middleware.MaxBodySize(handlers.MaxArtworkUploadBytes), artworkHandler.CreateArtwork)
+		protected.PUT("/artworks/:id", middleware.MaxBodySize(handlers.MaxJSONBodyBytes), artworkHandler.UpdateArtwork)
 		protected.DELETE("/artworks/:id", artworkHandler.DeleteArtwork)
-		protected.POST("/resume", resumeHandler.UploadResume)
+		protected.POST("/resume", middleware.MaxBodySize(handlers.MaxResumeUploadBytes), resumeHandler.UploadResume)
 	}
 
 	// Start the server

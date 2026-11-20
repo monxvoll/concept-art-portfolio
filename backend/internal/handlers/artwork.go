@@ -1,6 +1,8 @@
 package handlers
 
 import (
+	"errors"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"strings"
@@ -15,6 +17,14 @@ import (
 
 	"backend/internal/models"
 )
+
+const imageSniffBytes = 512
+
+var allowedImageTypes = map[string]bool{
+	"image/jpeg": true,
+	"image/png":  true,
+	"image/webp": true,
+}
 
 type ArtworkServiceInterface interface {
 	CreateArtwork(artwork models.Artwork, file *multipart.FileHeader) error
@@ -32,6 +42,11 @@ func NewArtworkHandler(svc ArtworkServiceInterface) *ArtworkHandler {
 }
 
 func (h *ArtworkHandler) CreateArtwork(c *gin.Context) {
+	if !parseLimitedMultipartForm(c, MaxArtworkUploadBytes) {
+		return
+	}
+	defer removeMultipartForm(c)
+
 	title := c.PostForm("title")
 	if title == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "title is required"})
@@ -41,6 +56,16 @@ func (h *ArtworkHandler) CreateArtwork(c *gin.Context) {
 	file, err := c.FormFile("image")
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "image file is required"})
+		return
+	}
+
+	ok, err := isAllowedImage(file)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read image file"})
+		return
+	}
+	if !ok {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "image must be a JPEG, PNG, or WebP file"})
 		return
 	}
 
@@ -111,8 +136,20 @@ func (h *ArtworkHandler) UpdateArtwork(c *gin.Context) {
 		return
 	}
 
+	if c.Request.ContentLength > MaxJSONBodyBytes {
+		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "request body too large"})
+		return
+	}
+	if c.Request.Body != nil {
+		c.Request.Body = http.MaxBytesReader(unwrapResponseWriter(c.Writer), c.Request.Body, MaxJSONBodyBytes)
+	}
+
 	var update models.ArtworkUpdate
 	if err := c.ShouldBindJSON(&update); err != nil {
+		if isRequestTooLarge(err) {
+			c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "request body too large"})
+			return
+		}
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON body"})
 		return
 	}
@@ -140,10 +177,33 @@ func (h *ArtworkHandler) UpdateArtwork(c *gin.Context) {
 	c.JSON(http.StatusOK, artwork)
 }
 
+// isAllowedImage reports whether the uploaded file's leading bytes match an
+// allowed raster image content type (JPEG, PNG, or WebP) as detected by
+// http.DetectContentType.
+func isAllowedImage(file *multipart.FileHeader) (bool, error) {
+	f, err := file.Open()
+	if err != nil {
+		return false, err
+	}
+	defer f.Close()
+
+	header := make([]byte, imageSniffBytes)
+	n, err := io.ReadFull(f, header)
+	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+		return false, err
+	}
+	if n == 0 {
+		return false, nil
+	}
+
+	contentType := http.DetectContentType(header[:n])
+	return allowedImageTypes[contentType], nil
+}
+
 func slugify(s string) string {
 	s = strings.ToLower(strings.TrimSpace(s))
 	s = norm.NFD.String(s)
-	
+
 	var b strings.Builder
 	var lastDash bool
 	for _, r := range s {

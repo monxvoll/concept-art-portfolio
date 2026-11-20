@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"backend/internal/handlers"
+	"backend/internal/middleware"
 
 	"github.com/gin-gonic/gin"
 )
@@ -112,5 +113,35 @@ func TestResumeHandler_UploadResume_InvalidFile(t *testing.T) {
 
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 Bad Request, got %d", w.Code)
+	}
+}
+
+func TestResumeHandler_UploadResume_PayloadTooLarge(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.MaxMultipartMemory = 8 << 20
+
+	mockSvc := &mockResumeService{}
+	h := handlers.NewResumeHandler(mockSvc)
+	r.POST("/api/resume", middleware.MaxBodySize(handlers.MaxResumeUploadBytes), h.UploadResume)
+
+	body, contentType := streamMultipartFile(
+		nil,
+		"resume", "huge-cv.pdf",
+		[]byte("%PDF-1.7 "),
+		handlers.MaxResumeUploadBytes+1,
+	)
+
+	req := httptest.NewRequest("POST", "/api/resume", body)
+	req.Header.Set("Content-Type", contentType)
+
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("expected 413 Payload Too Large, got %d (body: %s)", w.Code, w.Body.String())
+	}
+	if mockSvc.called {
+		t.Fatal("service must not be called when resume exceeds size limit")
 	}
 }
