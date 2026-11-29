@@ -48,12 +48,12 @@ func (h *ArtworkHandler) CreateArtwork(c *gin.Context) {
 	}
 	defer removeMultipartForm(c)
 
-	title := strings.TrimSpace(c.PostForm("title"))
-	if title == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "title is required"})
+	fields := models.ArtworkUpdate{
+		Title: c.PostForm("title"), Description: c.PostForm("description"), Category: c.PostForm("category"), ArtworkDate: c.PostForm("artwork_date"),
+	}
+	if !validateArtworkFields(c, &fields) {
 		return
 	}
-
 	file, err := c.FormFile("image")
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "image file is required"})
@@ -73,13 +73,13 @@ func (h *ArtworkHandler) CreateArtwork(c *gin.Context) {
 	id := uuid.New().String()
 	artwork := models.Artwork{
 		ID:          id,
-		Title:       title,
-		Slug:        slugify(title) + "-" + id[:8],
-		Description: c.PostForm("description"),
-		Category:    c.PostForm("category"),
+		Title:       fields.Title,
+		Slug:        slugify(fields.Title) + "-" + id[:8],
+		Description: fields.Description,
+		Category:    fields.Category,
 		Project:     c.PostForm("project"),
 		CreatedAt:   time.Now(),
-		ArtworkDate: c.PostForm("artwork_date"),
+		ArtworkDate: fields.ArtworkDate,
 	}
 
 	artwork, err = h.svc.CreateArtwork(c.Request.Context(), artwork, file)
@@ -155,13 +155,7 @@ func (h *ArtworkHandler) UpdateArtwork(c *gin.Context) {
 		return
 	}
 
-	update.Title = strings.TrimSpace(update.Title)
-	update.Description = strings.TrimSpace(update.Description)
-	update.Category = strings.TrimSpace(update.Category)
-	update.ArtworkDate = strings.TrimSpace(update.ArtworkDate)
-
-	if update.Title == "" || update.Description == "" || update.Category == "" || update.ArtworkDate == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "title, description, category, and artwork_date are required"})
+	if !validateArtworkFields(c, &update) {
 		return
 	}
 
@@ -220,4 +214,26 @@ func slugify(s string) string {
 		}
 	}
 	return strings.Trim(b.String(), "-")
+}
+
+func validateArtworkFields(c *gin.Context, update *models.ArtworkUpdate) bool {
+	update.Title = strings.TrimSpace(update.Title)
+	update.Description = strings.TrimSpace(update.Description)
+	update.Category = strings.TrimSpace(update.Category)
+	update.ArtworkDate = strings.TrimSpace(update.ArtworkDate)
+
+	if update.Title == "" || update.Description == "" || update.Category == "" || update.ArtworkDate == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "title, description, category, and artwork_date are required"})
+		return false
+	}
+
+	if slugify(update.Title) == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "title must contain a letter or number"})
+		return false
+	}
+	if _, err := time.Parse(time.DateOnly, update.ArtworkDate); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "artwork_date must be a valid date in YYYY-MM-DD format"})
+		return false
+	}
+	return true
 }
