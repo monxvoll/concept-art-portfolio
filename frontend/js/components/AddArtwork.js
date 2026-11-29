@@ -82,7 +82,12 @@ export class AddArtwork {
 
         this.fileInput.addEventListener('change', (e) => {
             const file = e.target.files[0];
-            if (file) this.loadPreview(file);
+            if (file && file.type.startsWith('image/')) {
+                this.loadPreview(file);
+            } else {
+                this.fileInput.value = '';
+                this.clearPreview();
+            }
         });
 
         this.dropzone.addEventListener('dragover', (e) => {
@@ -135,7 +140,11 @@ export class AddArtwork {
         this.form.reset();
         if (this.slimSelect) this.slimSelect.setSelected('');
         if (this.flatpickr) this.flatpickr.clear();
-        this.preview.src = '';
+        this.clearPreview();
+    }
+
+    clearPreview() {
+        this.preview.removeAttribute('src');
         this.preview.classList.add('hidden');
         this.placeholder.classList.remove('hidden');
         if (this._objectUrl) {
@@ -193,7 +202,6 @@ export class AddArtwork {
                 btn.textContent = originalText;
                 btn.classList.remove('success');
                 btn.disabled = false;
-                this._objectUrl = null;
                 this.close();
             }, 600);
         } catch (e) {

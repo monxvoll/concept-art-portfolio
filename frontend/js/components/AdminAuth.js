@@ -107,6 +107,9 @@ export class Admin {
         const password = passInput ? passInput.value : '';
 
         if (email.length > 0 && password.length > 0) {
+            const submit = this.form.querySelector('button[type="submit"]');
+            if (submit.disabled) return;
+            submit.disabled = true;
             try {
                 await persistenceReady;
                 await signInWithEmailAndPassword(auth, email, password);
@@ -116,6 +119,8 @@ export class Admin {
             } catch (error) {
                 console.error("Authentication failed:", error);
                 alert("Login failed: " + error.message);
+            } finally {
+                submit.disabled = false;
             }
         }
     }

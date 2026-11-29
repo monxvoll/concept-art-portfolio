@@ -272,12 +272,15 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     document.addEventListener('requestDeleteArtwork', (e) => {
         artworkToDelete = e.detail;
+        document.body.classList.add('modal-open');
         confirmArtTitle.textContent = artworkToDelete.title;
         confirmModal.classList.remove('hidden');
     });
 
     const closeConfirmModal = () => {
+        if (confirmDelete.disabled) return;
         confirmModal.classList.add('hidden');
+        document.body.classList.toggle('modal-open', Boolean(document.querySelector('.modal:not(.hidden)')));
         artworkToDelete = null;
         if (document.activeElement) document.activeElement.blur();
     };
@@ -292,7 +295,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (confirmCancel) confirmCancel.addEventListener('click', closeConfirmModal);
 
     if (confirmDelete) confirmDelete.addEventListener('click', async () => {
-        if (artworkToDelete) {
+        if (artworkToDelete && !confirmDelete.disabled) {
+            confirmDelete.disabled = true;
             try {
 
                 await deleteArtwork(artworkToDelete.id, auth.currentUser);
@@ -306,6 +310,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 console.error("Failed to delete artwork", e);
                 alert(e.message);
             }
+            confirmDelete.disabled = false;
             closeConfirmModal();
         }
     });
