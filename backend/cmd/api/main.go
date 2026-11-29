@@ -110,6 +110,7 @@ func run() error {
 	protected := api.Group("/")
 	protected.Use(authMiddleware)
 	{
+		protected.GET("/admin/session", func(c *gin.Context) { c.Status(http.StatusNoContent) })
 		protected.POST("/artworks", middleware.MaxBodySize(handlers.MaxArtworkUploadBytes), artworkHandler.CreateArtwork)
 		protected.PUT("/artworks/:id", middleware.MaxBodySize(handlers.MaxJSONBodyBytes), artworkHandler.UpdateArtwork)
 		protected.DELETE("/artworks/:id", artworkHandler.DeleteArtwork)
