@@ -12,6 +12,7 @@ import (
 
 // Config holds the application configuration values loaded from environment variables.
 type Config struct {
+	FrontendDir       string
 	AdminUID          string
 	Port              string
 	FrontendOrigin    string
@@ -102,6 +103,7 @@ func Load(envFiles ...string) (*Config, error) {
 	}
 
 	cfg := &Config{
+		FrontendDir:       os.Getenv("FRONTEND_DIR"),
 		AdminUID:          strings.TrimSpace(os.Getenv("ADMIN_UID")),
 		Port:              port,
 		FrontendOrigin:    frontendOrigin,

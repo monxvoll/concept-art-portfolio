@@ -166,3 +166,5 @@ func (f *FirestoreClient) GetResumeURL(ctx context.Context) (string, error) {
 	}
 	return "", nil
 }
+
+func (f *FirestoreClient) Close() error { return f.client.Close() }
