@@ -84,7 +84,13 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	r.StaticFS("/frontend", http.Dir(dir))
+	frontend := r.Group("/frontend", func(c *gin.Context) {
+		if c.Param("filepath") == "/js/defaultApiUrl.js" {
+			c.Data(http.StatusOK, "text/javascript; charset=utf-8", []byte("export const defaultApiUrl = '/api';"))
+			c.Abort()
+		}
+	})
+	frontend.StaticFS("/", http.Dir(dir))
 	r.GET("/", func(c *gin.Context) {
 		dest := "/frontend/"
 		if c.Request.URL.RawQuery != "" {
@@ -104,6 +110,7 @@ func run() error {
 	protected := api.Group("/")
 	protected.Use(authMiddleware)
 	{
+		protected.GET("/admin/session", func(c *gin.Context) { c.Status(http.StatusNoContent) })
 		protected.POST("/artworks", middleware.MaxBodySize(handlers.MaxArtworkUploadBytes), artworkHandler.CreateArtwork)
 		protected.PUT("/artworks/:id", middleware.MaxBodySize(handlers.MaxJSONBodyBytes), artworkHandler.UpdateArtwork)
 		protected.DELETE("/artworks/:id", artworkHandler.DeleteArtwork)
