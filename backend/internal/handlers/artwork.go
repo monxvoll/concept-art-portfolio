@@ -27,7 +27,7 @@ var allowedImageTypes = map[string]bool{
 }
 
 type ArtworkServiceInterface interface {
-	CreateArtwork(artwork models.Artwork, file *multipart.FileHeader) error
+	CreateArtwork(artwork models.Artwork, file *multipart.FileHeader) (models.Artwork, error)
 	GetArtworks() ([]models.Artwork, error)
 	DeleteArtwork(id string) error
 	UpdateArtwork(id string, update models.ArtworkUpdate) (models.Artwork, error)
@@ -81,7 +81,7 @@ func (h *ArtworkHandler) CreateArtwork(c *gin.Context) {
 		ArtworkDate: c.PostForm("artwork_date"),
 	}
 
-	err = h.svc.CreateArtwork(artwork, file)
+	artwork, err = h.svc.CreateArtwork(artwork, file)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create artwork"})
 		return
