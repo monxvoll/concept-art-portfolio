@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"errors"
 	"io"
 	"mime/multipart"
@@ -14,8 +15,8 @@ import (
 const pdfMagic = "%PDF-"
 
 type ResumeServiceInterface interface {
-	UploadResume(file *multipart.FileHeader) (string, error)
-	GetResumeURL() (string, error)
+	UploadResume(ctx context.Context, file *multipart.FileHeader) (string, error)
+	GetResumeURL(ctx context.Context) (string, error)
 }
 
 type ResumeHandler struct {
@@ -48,7 +49,7 @@ func (h *ResumeHandler) UploadResume(c *gin.Context) {
 		return
 	}
 
-	url, err := h.svc.UploadResume(file)
+	url, err := h.svc.UploadResume(c.Request.Context(), file)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to upload resume"})
 		return
@@ -58,7 +59,7 @@ func (h *ResumeHandler) UploadResume(c *gin.Context) {
 }
 
 func (h *ResumeHandler) GetResume(c *gin.Context) {
-	url, err := h.svc.GetResumeURL()
+	url, err := h.svc.GetResumeURL(c.Request.Context())
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "resume not found"})
 		return

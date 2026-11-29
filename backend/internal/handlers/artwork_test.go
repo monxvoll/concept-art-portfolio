@@ -2,6 +2,7 @@ package handlers_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -72,22 +73,22 @@ type mockArtworkService struct {
 	created      models.Artwork
 }
 
-func (m *mockArtworkService) CreateArtwork(artwork models.Artwork, file *multipart.FileHeader) (models.Artwork, error) {
+func (m *mockArtworkService) CreateArtwork(ctx context.Context, artwork models.Artwork, file *multipart.FileHeader) (models.Artwork, error) {
 	m.createCalled = true
 	m.created = artwork
 	artwork.ImageURL = "https://example.com/uploaded.jpg"
 	return artwork, m.createErr
 }
 
-func (m *mockArtworkService) GetArtworks() ([]models.Artwork, error) {
+func (m *mockArtworkService) GetArtworks(ctx context.Context) ([]models.Artwork, error) {
 	return nil, nil
 }
 
-func (m *mockArtworkService) DeleteArtwork(id string) error {
+func (m *mockArtworkService) DeleteArtwork(ctx context.Context, id string) error {
 	return m.deleteErr
 }
 
-func (m *mockArtworkService) UpdateArtwork(id string, update models.ArtworkUpdate) (models.Artwork, error) {
+func (m *mockArtworkService) UpdateArtwork(ctx context.Context, id string, update models.ArtworkUpdate) (models.Artwork, error) {
 	m.updateCalled = true
 	m.updatedID = id
 	m.updateInput = update

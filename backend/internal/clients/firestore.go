@@ -11,7 +11,6 @@ import (
 
 type FirestoreClient struct {
 	client *firestore.Client
-	ctx    context.Context
 }
 
 // NewFirestoreClient initializes a new Firestore client.
@@ -22,20 +21,19 @@ func NewFirestoreClient(ctx context.Context, projectID string) (*FirestoreClient
 	}
 	return &FirestoreClient{
 		client: client,
-		ctx:    ctx,
 	}, nil
 }
 
 // SaveArtwork saves an artwork document to Firestore.
-func (f *FirestoreClient) SaveArtwork(artwork models.Artwork) error {
-	_, err := f.client.Collection("artworks").Doc(artwork.ID).Set(f.ctx, artwork)
+func (f *FirestoreClient) SaveArtwork(ctx context.Context, artwork models.Artwork) error {
+	_, err := f.client.Collection("artworks").Doc(artwork.ID).Set(ctx, artwork)
 	return err
 }
 
 // GetArtworks retrieves all artwork documents from Firestore.
-func (f *FirestoreClient) GetArtworks() ([]models.Artwork, error) {
+func (f *FirestoreClient) GetArtworks(ctx context.Context) ([]models.Artwork, error) {
 	var artworks []models.Artwork
-	iter := f.client.Collection("artworks").Documents(f.ctx)
+	iter := f.client.Collection("artworks").Documents(ctx)
 	defer iter.Stop()
 
 	for {
@@ -58,15 +56,15 @@ func (f *FirestoreClient) GetArtworks() ([]models.Artwork, error) {
 }
 
 // DeleteArtwork deletes an artwork document from Firestore by ID.
-func (f *FirestoreClient) DeleteArtwork(id string) error {
-	_, err := f.client.Collection("artworks").Doc(id).Delete(f.ctx)
+func (f *FirestoreClient) DeleteArtwork(ctx context.Context, id string) error {
+	_, err := f.client.Collection("artworks").Doc(id).Delete(ctx)
 	return err
 }
 
 // UpdateArtwork overwrites only the editable fields of an artwork document.
 // Firestore returns a NotFound error if the document does not exist.
-func (f *FirestoreClient) UpdateArtwork(id string, update models.ArtworkUpdate) error {
-	_, err := f.client.Collection("artworks").Doc(id).Update(f.ctx, []firestore.Update{
+func (f *FirestoreClient) UpdateArtwork(ctx context.Context, id string, update models.ArtworkUpdate) error {
+	_, err := f.client.Collection("artworks").Doc(id).Update(ctx, []firestore.Update{
 		{Path: "title", Value: update.Title},
 		{Path: "description", Value: update.Description},
 		{Path: "category", Value: update.Category},
@@ -76,8 +74,8 @@ func (f *FirestoreClient) UpdateArtwork(id string, update models.ArtworkUpdate) 
 }
 
 // GetArtworkByID retrieves a single artwork document from Firestore by ID.
-func (f *FirestoreClient) GetArtworkByID(id string) (models.Artwork, error) {
-	doc, err := f.client.Collection("artworks").Doc(id).Get(f.ctx)
+func (f *FirestoreClient) GetArtworkByID(ctx context.Context, id string) (models.Artwork, error) {
+	doc, err := f.client.Collection("artworks").Doc(id).Get(ctx)
 	if err != nil {
 		return models.Artwork{}, err
 	}
@@ -87,16 +85,16 @@ func (f *FirestoreClient) GetArtworkByID(id string) (models.Artwork, error) {
 }
 
 // SaveResumeURL persists the resume download URL to Firestore under config/resume.
-func (f *FirestoreClient) SaveResumeURL(url string) error {
-	_, err := f.client.Collection("config").Doc("resume").Set(f.ctx, map[string]interface{}{
+func (f *FirestoreClient) SaveResumeURL(ctx context.Context, url string) error {
+	_, err := f.client.Collection("config").Doc("resume").Set(ctx, map[string]interface{}{
 		"url": url,
 	})
 	return err
 }
 
 // GetResumeURL retrieves the resume download URL from Firestore under config/resume.
-func (f *FirestoreClient) GetResumeURL() (string, error) {
-	doc, err := f.client.Collection("config").Doc("resume").Get(f.ctx)
+func (f *FirestoreClient) GetResumeURL(ctx context.Context) (string, error) {
+	doc, err := f.client.Collection("config").Doc("resume").Get(ctx)
 	if err != nil {
 		return "", err
 	}

@@ -22,14 +22,13 @@ func NewCloudinaryClient(url string) (*CloudinaryClient, error) {
 }
 
 // UploadImage uploads a file to Cloudinary and returns its secure URL and public ID.
-func (c *CloudinaryClient) UploadImage(file *multipart.FileHeader) (string, string, error) {
+func (c *CloudinaryClient) UploadImage(ctx context.Context, file *multipart.FileHeader) (string, string, error) {
 	f, err := file.Open()
 	if err != nil {
 		return "", "", err
 	}
 	defer f.Close()
 
-	ctx := context.Background()
 	resp, err := c.cld.Upload.Upload(ctx, f, uploader.UploadParams{
 		Folder: "concept-art-portfolio",
 	})
@@ -41,8 +40,8 @@ func (c *CloudinaryClient) UploadImage(file *multipart.FileHeader) (string, stri
 }
 
 // DeleteImage deletes an image from Cloudinary using its public ID.
-func (c *CloudinaryClient) DeleteImage(publicID string) error {
-	ctx := context.Background()
+func (c *CloudinaryClient) DeleteImage(ctx context.Context, publicID string) error {
+
 	_, err := c.cld.Upload.Destroy(ctx, uploader.DestroyParams{
 		PublicID: publicID,
 	})
