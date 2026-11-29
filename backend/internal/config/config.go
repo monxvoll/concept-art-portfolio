@@ -12,11 +12,10 @@ import (
 
 // Config holds the application configuration values loaded from environment variables.
 type Config struct {
-	Port                         string
-	FrontendOrigin               string
-	FirebaseProjectID            string
-	GoogleApplicationCredentials string
-	CloudinaryURL                string
+	Port              string
+	FrontendOrigin    string
+	FirebaseProjectID string
+	CloudinaryURL     string
 }
 
 // LoadEnv loads key-value pairs from the first matching .env file found in filenames
@@ -88,7 +87,6 @@ func Load(envFiles ...string) (*Config, error) {
 	}
 
 	firebaseProjectID := os.Getenv("FIREBASE_PROJECT_ID")
-	googleCreds := os.Getenv("GOOGLE_APPLICATION_CREDENTIALS")
 
 	// Resolve Cloudinary URL
 	cloudinaryURL := os.Getenv("CLOUDINARY_URL")
@@ -103,11 +101,10 @@ func Load(envFiles ...string) (*Config, error) {
 	}
 
 	cfg := &Config{
-		Port:                         port,
-		FrontendOrigin:               frontendOrigin,
-		FirebaseProjectID:            firebaseProjectID,
-		GoogleApplicationCredentials: googleCreds,
-		CloudinaryURL:                cloudinaryURL,
+		Port:              port,
+		FrontendOrigin:    frontendOrigin,
+		FirebaseProjectID: firebaseProjectID,
+		CloudinaryURL:     cloudinaryURL,
 	}
 
 	if err := cfg.Validate(); err != nil {
