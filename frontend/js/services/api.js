@@ -1,63 +1,44 @@
 import { config } from '../config.js';
 
-const API_URL = (config.apiUrl || "http://localhost:8080/api").replace(/\/+$/, '');
+const API_URL = config.apiUrl.replace(/\/+$/, '');
 
-export async function fetchArtworks() {
-    const res = await fetch(`${API_URL}/artworks`);
-    if (!res.ok) throw new Error('Failed to fetch artworks');
-    return res.json();
+async function request(path, options, fallback) {
+    const response = await fetch(API_URL + path, options);
+    if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        throw new Error(body?.error || `${fallback} (HTTP ${response.status})`);
+    }
+    return response.json();
 }
 
-export async function createArtwork(formData, token) {
-    const res = await fetch(`${API_URL}/artworks`, {
-        method: 'POST',
-        headers: {
-            'Authorization': `Bearer ${token}`
-        },
-        body: formData
-    });
-    if (!res.ok) throw new Error('Failed to create artwork');
-    return res.json();
+function authorization(token) {
+    return { Authorization: `Bearer ${token}` };
 }
 
-export async function updateArtwork(id, data, token) {
-    const res = await fetch(`${API_URL}/artworks/${id}`, {
+export function fetchArtworks() {
+    return request('/artworks', {}, 'Failed to fetch artworks');
+}
+
+export function createArtwork(formData, token) {
+    return request('/artworks', { method: 'POST', headers: authorization(token), body: formData }, 'Failed to create artwork');
+}
+
+export function updateArtwork(id, data, token) {
+    return request(`/artworks/${id}`, {
         method: 'PUT',
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-        },
+        headers: { ...authorization(token), 'Content-Type': 'application/json' },
         body: JSON.stringify(data)
-    });
-    if (!res.ok) throw new Error('Failed to update artwork');
-    return res.json();
+    }, 'Failed to update artwork');
 }
 
-export async function deleteArtwork(id, token) {
-    const res = await fetch(`${API_URL}/artworks/${id}`, {
-        method: 'DELETE',
-        headers: {
-            'Authorization': `Bearer ${token}`
-        }
-    });
-    if (!res.ok) throw new Error('Failed to delete artwork');
-    return res.json();
+export function deleteArtwork(id, token) {
+    return request(`/artworks/${id}`, { method: 'DELETE', headers: authorization(token) }, 'Failed to delete artwork');
 }
 
-export async function fetchResumeURL() {
-    const res = await fetch(`${API_URL}/resume`);
-    if (!res.ok) throw new Error('Failed to fetch resume URL');
-    return res.json();
+export function fetchResumeURL() {
+    return request('/resume', {}, 'Failed to fetch resume URL');
 }
 
-export async function uploadResume(formData, token) {
-    const res = await fetch(`${API_URL}/resume`, {
-        method: 'POST',
-        headers: {
-            'Authorization': `Bearer ${token}`
-        },
-        body: formData
-    });
-    if (!res.ok) throw new Error('Failed to upload resume');
-    return res.json();
+export function uploadResume(formData, token) {
+    return request('/resume', { method: 'POST', headers: authorization(token), body: formData }, 'Failed to upload resume');
 }
