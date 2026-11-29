@@ -47,7 +47,7 @@ func (h *ArtworkHandler) CreateArtwork(c *gin.Context) {
 	}
 	defer removeMultipartForm(c)
 
-	title := c.PostForm("title")
+	title := strings.TrimSpace(c.PostForm("title"))
 	if title == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "title is required"})
 		return

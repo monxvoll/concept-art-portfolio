@@ -433,3 +433,11 @@ func TestArtworkHandler_DeleteArtwork_NotFound(t *testing.T) {
 		t.Fatalf("expected 404 Not Found, got %d", w.Code)
 	}
 }
+
+func TestCreateArtwork_RejectsWhitespaceTitle(t *testing.T) {
+	svc := &mockArtworkService{}
+	w := performCreateArtwork(t, svc, map[string]string{"title": "   ", "category": "Concept", "description": "Work", "artwork_date": "2026-05-10"}, "art.jpg", validJPEGBytes)
+	if w.Code != http.StatusBadRequest || svc.createCalled {
+		t.Fatalf("got %d for blank title", w.Code)
+	}
+}
