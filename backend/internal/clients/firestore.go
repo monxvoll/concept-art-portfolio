@@ -106,4 +106,3 @@ func (f *FirestoreClient) GetResumeURL() (string, error) {
 	}
 	return "", nil
 }
-
