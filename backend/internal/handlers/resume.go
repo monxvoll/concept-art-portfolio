@@ -60,7 +60,11 @@ func (h *ResumeHandler) UploadResume(c *gin.Context) {
 
 func (h *ResumeHandler) GetResume(c *gin.Context) {
 	url, err := h.svc.GetResumeURL(c.Request.Context())
-	if err != nil {
+	if err != nil && !isNotFound(err) {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load resume"})
+		return
+	}
+	if err != nil || strings.TrimSpace(url) == "" {
 		c.JSON(http.StatusNotFound, gin.H{"error": "resume not found"})
 		return
 	}
