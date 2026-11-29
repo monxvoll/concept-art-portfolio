@@ -1,6 +1,7 @@
 package services
 
 import (
+	"context"
 	"mime/multipart"
 
 	"backend/internal/clients"
@@ -18,18 +19,18 @@ func NewResumeService(storage clients.StorageClient, db clients.ResumeDatabaseCl
 	}
 }
 
-func (s *ResumeService) UploadResume(file *multipart.FileHeader) (string, error) {
-	url, _, err := s.storage.UploadImage(file)
+func (s *ResumeService) UploadResume(ctx context.Context, file *multipart.FileHeader) (string, error) {
+	url, _, err := s.storage.UploadImage(ctx, file)
 	if err != nil {
 		return "", err
 	}
 
-	if err := s.db.SaveResumeURL(url); err != nil {
+	if err := s.db.SaveResumeURL(ctx, url); err != nil {
 		return "", err
 	}
 	return url, nil
 }
 
-func (s *ResumeService) GetResumeURL() (string, error) {
-	return s.db.GetResumeURL()
+func (s *ResumeService) GetResumeURL(ctx context.Context) (string, error) {
+	return s.db.GetResumeURL(ctx)
 }

@@ -1,25 +1,26 @@
 package clients
 
 import (
+	"context"
 	"mime/multipart"
 
 	"backend/internal/models"
 )
 
 type StorageClient interface {
-	UploadImage(file *multipart.FileHeader) (url string, publicID string, err error)
-	DeleteImage(publicID string) error
+	UploadImage(ctx context.Context, file *multipart.FileHeader) (url string, publicID string, err error)
+	DeleteImage(ctx context.Context, publicID string) error
 }
 
 type DatabaseClient interface {
-	SaveArtwork(artwork models.Artwork) error
-	GetArtworkByID(id string) (models.Artwork, error)
-	GetArtworks() ([]models.Artwork, error)
-	DeleteArtwork(id string) error
-	UpdateArtwork(id string, update models.ArtworkUpdate) error
+	SaveArtwork(ctx context.Context, artwork models.Artwork) error
+	GetArtworkByID(ctx context.Context, id string) (models.Artwork, error)
+	GetArtworks(ctx context.Context) ([]models.Artwork, error)
+	DeleteArtwork(ctx context.Context, id string) error
+	UpdateArtwork(ctx context.Context, id string, update models.ArtworkUpdate) error
 }
 
 type ResumeDatabaseClient interface {
-	SaveResumeURL(url string) error
-	GetResumeURL() (string, error)
+	SaveResumeURL(ctx context.Context, url string) error
+	GetResumeURL(ctx context.Context) (string, error)
 }

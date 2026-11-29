@@ -2,6 +2,7 @@ package handlers_test
 
 import (
 	"bytes"
+	"context"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -20,7 +21,7 @@ type mockResumeService struct {
 	called    bool
 }
 
-func (m *mockResumeService) UploadResume(file *multipart.FileHeader) (string, error) {
+func (m *mockResumeService) UploadResume(ctx context.Context, file *multipart.FileHeader) (string, error) {
 	m.called = true
 	if m.uploadErr != nil {
 		return "", m.uploadErr
@@ -28,7 +29,7 @@ func (m *mockResumeService) UploadResume(file *multipart.FileHeader) (string, er
 	return m.fileURL, nil
 }
 
-func (m *mockResumeService) GetResumeURL() (string, error) {
+func (m *mockResumeService) GetResumeURL(ctx context.Context) (string, error) {
 	return m.fileURL, nil
 }
 

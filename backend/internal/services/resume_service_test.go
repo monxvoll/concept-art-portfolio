@@ -1,6 +1,7 @@
 package services_test
 
 import (
+	"context"
 	"errors"
 	"mime/multipart"
 	"testing"
@@ -19,12 +20,12 @@ type mockResumeDatabaseClient struct {
 	getErr   error
 }
 
-func (m *mockResumeDatabaseClient) SaveResumeURL(url string) error {
+func (m *mockResumeDatabaseClient) SaveResumeURL(ctx context.Context, url string) error {
 	m.savedURL = url
 	return m.saveErr
 }
 
-func (m *mockResumeDatabaseClient) GetResumeURL() (string, error) {
+func (m *mockResumeDatabaseClient) GetResumeURL(ctx context.Context) (string, error) {
 	return m.getURL, m.getErr
 }
 
@@ -37,7 +38,7 @@ func TestResumeService_UploadResume_Success(t *testing.T) {
 	svc := services.NewResumeService(mockStorage, mockDB)
 
 	header := &multipart.FileHeader{Filename: "cv.pdf"}
-	url, err := svc.UploadResume(header)
+	url, err := svc.UploadResume(t.Context(), header)
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
@@ -60,7 +61,7 @@ func TestResumeService_UploadResume_StorageError(t *testing.T) {
 	svc := services.NewResumeService(mockStorage, mockDB)
 
 	header := &multipart.FileHeader{Filename: "cv.pdf"}
-	_, err := svc.UploadResume(header)
+	_, err := svc.UploadResume(t.Context(), header)
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -81,7 +82,7 @@ func TestResumeService_UploadResume_DBFailure(t *testing.T) {
 	svc := services.NewResumeService(mockStorage, mockDB)
 
 	header := &multipart.FileHeader{Filename: "cv.pdf"}
-	_, err := svc.UploadResume(header)
+	_, err := svc.UploadResume(t.Context(), header)
 	if err == nil {
 		t.Fatal("expected error when db fails to save resume url, got nil")
 	}
@@ -94,7 +95,7 @@ func TestResumeService_GetResumeURL_Success(t *testing.T) {
 
 	svc := services.NewResumeService(nil, mockDB)
 
-	url, err := svc.GetResumeURL()
+	url, err := svc.GetResumeURL(t.Context())
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
@@ -111,7 +112,7 @@ func TestResumeService_GetResumeURL_Error(t *testing.T) {
 
 	svc := services.NewResumeService(nil, mockDB)
 
-	_, err := svc.GetResumeURL()
+	_, err := svc.GetResumeURL(t.Context())
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
