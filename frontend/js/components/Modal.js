@@ -1,3 +1,4 @@
+import { syncScrollLock } from './modalScroll.js';
 // Artwork detail modal with project-based navigation, sharing, and admin editing
 import { config } from '../config.js';
 
@@ -61,7 +62,7 @@ export class Modal {
 
             if (navigator.share) {
                 this.shareBtn.classList.add('success');
-                this.shareText.innerHTML = '&nbsp;:&nbsp&nbsp&nbsp&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;)';
+                this.shareText.textContent = 'Sharing…';
                 this.shareText.classList.remove('hidden');
 
                 navigator.share({
@@ -76,7 +77,7 @@ export class Modal {
                     this.shareText.classList.add('hidden');
                     console.error('Share cancelled or failed: ', err);
                 });
-            } else {
+            } else if (navigator.clipboard?.writeText) {
                 navigator.clipboard.writeText(window.location.href).then(() => {
                     this.shareBtn.classList.add('success');
                     this.shareText.textContent = 'Copied!';
@@ -86,8 +87,10 @@ export class Modal {
                         this.shareText.classList.add('hidden');
                     }, 1000);
                 }).catch(err => {
-                    console.error('Failed to copy link: ', err);
+                    window.prompt('Copy the artwork link', window.location.href);
                 });
+            } else {
+                window.prompt('Copy the artwork link', window.location.href);
             }
         });
 
@@ -107,19 +110,9 @@ export class Modal {
             if (e.target === this.fullscreenView) this.closeFullscreen();
         });
 
-        // Keyboard navigation: Escape closes, arrows navigate project group
+        // Keyboard navigation: arrows navigate the project group
         document.addEventListener('keydown', (e) => {
             if (this.modal.classList.contains('hidden')) return;
-
-            if (e.key === 'Escape') {
-                if (!this.fullscreenView.classList.contains('hidden')) {
-                    this.closeFullscreen();
-                    return;
-                }
-                if (!this.modal.classList.contains('hidden')) {
-                    this.close();
-                }
-            }
 
             if (!this.modal.classList.contains('hidden') && this.fullscreenView.classList.contains('hidden')) {
                 // Don't capture arrows when the user is editing text fields
@@ -424,9 +417,8 @@ export class Modal {
         }
 
         const cleanup = () => {
-            document.body.classList.remove('modal-open');
-
             this.modal.classList.add('hidden');
+            syncScrollLock();
             this.image.src = '';
             this.currentProjectGroup = [];
             this.currentIndex = 0;

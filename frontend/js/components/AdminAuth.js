@@ -1,3 +1,4 @@
+import { syncScrollLock } from './modalScroll.js';
 import { config } from '../config.js';
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-app.js";
 import { getAuth, setPersistence, browserLocalPersistence, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-auth.js";
@@ -49,9 +50,6 @@ export class Admin {
                 e.preventDefault();
                 this.toggleModal();
             }
-            if (e.key === 'Escape' && !this.modal.classList.contains('hidden')) {
-                this.closeModal();
-            }
         });
 
         document.getElementById('admin-logout').addEventListener('click', () => this.logout());
@@ -77,6 +75,7 @@ export class Admin {
 
         if (this.modal.classList.contains('hidden')) {
             this.modal.classList.remove('hidden');
+            document.body.classList.add('modal-open');
             setTimeout(() => {
                 const emailInput = this.modal.querySelector('#admin-email');
                 if (emailInput) emailInput.focus();
@@ -97,6 +96,7 @@ export class Admin {
 
     closeModal() {
         this.modal.classList.add('hidden');
+        syncScrollLock();
     }
 
     async authenticate() {
@@ -127,10 +127,10 @@ export class Admin {
 
     loadAdminAssets() {
         const assets = [
-            { type: 'css', url: 'https://cdn.jsdelivr.net/npm/slim-select@2/dist/slimselect.css' },
-            { type: 'js', url: 'https://cdn.jsdelivr.net/npm/slim-select@2/dist/slimselect.min.js' },
-            { type: 'css', url: 'https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css' },
-            { type: 'js', url: 'https://cdn.jsdelivr.net/npm/flatpickr' }
+            { type: 'css', url: 'https://cdn.jsdelivr.net/npm/slim-select@2.9.2/dist/slimselect.css' },
+            { type: 'js', url: 'https://cdn.jsdelivr.net/npm/slim-select@2.9.2/dist/slimselect.min.js' },
+            { type: 'css', url: 'https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.css' },
+            { type: 'js', url: 'https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js' }
         ];
 
         const loadPromises = assets.map(asset => {
