@@ -173,3 +173,12 @@ body.admin-mode .login-btn.success {
     margin-bottom: 1.75rem;
     text-align: left;
 }
+
+#add-artwork-errors {
+    color: #ff9da7;
+    line-height: 1.4;
+}
+
+#add-artwork-modal [aria-invalid="true"] {
+    box-shadow: inset 0 0 0 2px #ff7384 !important;
+}

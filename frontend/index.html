@@ -314,8 +314,8 @@
             </button>
 
             <!-- Image upload pane -->
-            <div class="add-artwork__image-pane" id="add-artwork-dropzone">
-                <input type="file" id="add-artwork-file" accept="image/*" hidden>
+            <div class="add-artwork__image-pane" id="add-artwork-dropzone" role="button" tabindex="0" aria-label="Choose artwork image">
+                <input type="file" id="add-artwork-file" accept="image/jpeg,image/png,image/webp" hidden>
                 <img id="add-artwork-preview" class="add-artwork__preview hidden" src="" alt="Preview">
                 <div id="add-artwork-placeholder" class="add-artwork__placeholder">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
@@ -333,7 +333,7 @@
             <div class="add-artwork__form-pane">
                 <h3 class="login-title">New Artwork</h3>
                 <p class="login-subtitle">Add to portfolio</p>
-                <form id="add-artwork-form" class="login-form">
+                <form id="add-artwork-form" class="login-form" novalidate>
                     <input type="text" id="add-artwork-title" class="login-input" placeholder="Title" required
                         maxlength="150" autocomplete="off">
                     <input type="text" id="add-artwork-project" list="project-names" class="login-input"
@@ -354,6 +354,7 @@
                     <input type="date" id="add-artwork-date" class="login-input" placeholder="Date">
                     <textarea id="add-artwork-description" class="login-input add-form__textarea"
                         placeholder="Description" required maxlength="2000"></textarea>
+                    <p id="add-artwork-errors" role="alert" hidden></p>
                     <button type="submit" class="login-btn">Add Artwork</button>
                 </form>
             </div>
