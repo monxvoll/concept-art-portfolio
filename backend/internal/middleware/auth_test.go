@@ -66,3 +66,14 @@ func TestAuthMiddleware_InvalidToken(t *testing.T) {
 		t.Fatalf("expected status 401, got %d", w.Code)
 	}
 }
+
+func TestAuthMiddleware_RejectsMalformedScheme(t *testing.T) {
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest("GET", "/", nil)
+	c.Request.Header.Set("Authorization", "OtherBearer token")
+	middleware.FirebaseAuth(&mockAuthClient{})(c)
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("got %d, want 401", w.Code)
+	}
+}

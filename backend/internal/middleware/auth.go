@@ -21,13 +21,12 @@ func FirebaseAuth(verifier TokenVerifier) gin.HandlerFunc {
 			return
 		}
 
-		parts := strings.Split(authHeader, "Bearer ")
-		if len(parts) != 2 {
+		tokenString, ok := strings.CutPrefix(authHeader, "Bearer ")
+		if !ok || tokenString == "" || strings.ContainsAny(tokenString, " \t") {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid authorization header format"})
 			return
 		}
 
-		tokenString := parts[1]
 		token, err := verifier.VerifyIDToken(c.Request.Context(), tokenString)
 		if err != nil {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid token"})
