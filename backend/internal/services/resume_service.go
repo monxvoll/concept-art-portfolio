@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"log/slog"
 	"mime/multipart"
 
 	"backend/internal/clients"
@@ -20,14 +21,26 @@ func NewResumeService(storage clients.ResumeStorageClient, db clients.ResumeData
 }
 
 func (s *ResumeService) UploadResume(ctx context.Context, file *multipart.FileHeader) (string, error) {
-	url, _, err := s.storage.UploadRaw(ctx, file)
+	url, publicID, err := s.storage.UploadRaw(ctx, file)
 	if err != nil {
 		return "", err
 	}
 
-	if err := s.db.SaveResumeURL(ctx, url); err != nil {
+	previous, err := s.db.ReplaceResume(ctx, url, publicID)
+	cleanup, cancel := cleanupContext(ctx)
+	defer cancel()
+	if err != nil {
+		if cleanupErr := s.storage.DeleteRaw(cleanup, publicID); cleanupErr != nil {
+			slog.Error("failed to roll back resume upload", "publicID", publicID, "error", cleanupErr)
+		}
 		return "", err
 	}
+	if previous != "" && previous != publicID {
+		if err := s.storage.DeleteRaw(cleanup, previous); err != nil {
+			slog.Error("failed to delete replaced resume", "publicID", previous, "error", err)
+		}
+	}
+
 	return url, nil
 }
 

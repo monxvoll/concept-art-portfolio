@@ -5,6 +5,8 @@ import (
 
 	"cloud.google.com/go/firestore"
 	"google.golang.org/api/iterator"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"backend/internal/models"
 )
@@ -84,12 +86,22 @@ func (f *FirestoreClient) GetArtworkByID(ctx context.Context, id string) (models
 	return artwork, err
 }
 
-// SaveResumeURL persists the resume download URL to Firestore under config/resume.
-func (f *FirestoreClient) SaveResumeURL(ctx context.Context, url string) error {
-	_, err := f.client.Collection("config").Doc("resume").Set(ctx, map[string]interface{}{
-		"url": url,
+// ReplaceResume swaps the asset atomically so concurrent uploads each clean up
+// only the asset they replaced. Older resume documents contain just the URL.
+func (f *FirestoreClient) ReplaceResume(ctx context.Context, url, publicID string) (string, error) {
+	ref := f.client.Collection("config").Doc("resume")
+	var previous string
+	err := f.client.RunTransaction(ctx, func(ctx context.Context, tx *firestore.Transaction) error {
+		doc, err := tx.Get(ref)
+		previous = ""
+		if err == nil {
+			previous, _ = doc.Data()["public_id"].(string)
+		} else if status.Code(err) != codes.NotFound {
+			return err
+		}
+		return tx.Set(ref, map[string]string{"url": url, "public_id": publicID})
 	})
-	return err
+	return previous, err
 }
 
 // GetResumeURL retrieves the resume download URL from Firestore under config/resume.
