@@ -27,6 +27,7 @@ export class AddArtwork {
         this.dateInput = this.modal.querySelector('#add-artwork-date');
         this.descriptionInput = this.modal.querySelector('#add-artwork-description');
 
+        this.errors = this.modal.querySelector('#add-artwork-errors');
         this.initEvents();
     }
 
@@ -38,6 +39,7 @@ export class AddArtwork {
                     settings: { showSearch: false, closeOnSelect: true },
                     events: {
                         afterChange: () => {
+                            if (!this.errors.hidden) this.validate();
                             if (document.activeElement) document.activeElement.blur();
                         }
                     }
@@ -69,6 +71,19 @@ export class AddArtwork {
             this.categorySelect.blur();
         });
 
+        const updateErrors = () => {
+            if (!this.errors.hidden) this.validate();
+        };
+        this.form.addEventListener('input', updateErrors);
+        this.form.addEventListener('change', updateErrors);
+
+        this.dropzone.addEventListener('keydown', e => {
+            if (e.key === ' ' || e.key === 'Enter') {
+                e.preventDefault();
+                this.fileInput.click();
+            }
+        });
+
         // -- Image upload --
 
         this.dropzone.addEventListener('click', () => {
@@ -83,6 +98,7 @@ export class AddArtwork {
                 this.fileInput.value = '';
                 this.clearPreview();
             }
+            updateErrors();
         });
 
         this.dropzone.addEventListener('dragover', (e) => {
@@ -103,6 +119,7 @@ export class AddArtwork {
             if (file && file.type.startsWith('image/')) {
                 this.fileInput.files = e.dataTransfer.files;
                 this.loadPreview(file);
+                updateErrors();
             }
         });
     }
@@ -132,6 +149,9 @@ export class AddArtwork {
     }
 
     reset() {
+        this.errors.hidden = true;
+        this.modal.querySelectorAll('[aria-invalid]').forEach(el => el.removeAttribute('aria-invalid'));
+        this.fileInput.value = '';
         this.form.reset();
         if (this.slimSelect) this.slimSelect.setSelected('');
         if (this.flatpickr) this.flatpickr.clear();
@@ -148,33 +168,36 @@ export class AddArtwork {
         }
     }
 
+    validate(focus = false) {
+        const category = this.form.querySelector('.ss-main') || this.categorySelect;
+        const fields = [
+            [this.titleInput, this.titleInput.value.trim(), 'title'],
+            [category, this.categorySelect.value, 'category'],
+            [this.dateInput, this.dateInput.value, 'artwork date'],
+            [this.descriptionInput, this.descriptionInput.value.trim(), 'description'],
+            [this.dropzone, this.fileInput.files.length, 'image']
+        ];
+        const missing = fields.filter(([, value]) => !value);
+        for (const [element, value] of fields) {
+            if (value) element.removeAttribute('aria-invalid');
+            else element.setAttribute('aria-invalid', 'true');
+        }
+        this.errors.hidden = !missing.length;
+        this.errors.textContent = missing.length
+            ? 'Please complete the following: ' + missing.map(([, , label]) => label).join(', ') + '.'
+            : '';
+        if (focus && missing.length) missing[0][0].focus();
+        return !missing.length;
+    }
+
     async submit() {
+        if (!this.validate(true)) return;
         const title = this.titleInput.value.trim();
         const project = this.projectInput.value.trim() || "";
         const category = this.categorySelect.value;
         const file = this.fileInput.files[0];
         const artwork_date = this.dateInput.value;
         const description = this.descriptionInput.value.trim();
-
-        if (!title || !category || !file || !artwork_date || !description) {
-            if (!file) {
-                this.dropzone.classList.add('drag-over');
-                setTimeout(() => this.dropzone.classList.remove('drag-over'), 800);
-            }
-            if (!category) {
-                const wrapper = document.getElementById('add-artwork-category-wrapper');
-                if (wrapper) {
-                    const target = wrapper.querySelector('.ss-main') || wrapper;
-                    target.classList.add('force-hover');
-                    setTimeout(() => target.classList.remove('force-hover'), 800);
-                }
-            }
-            if (!artwork_date) {
-                this.dateInput.classList.add('force-hover');
-                setTimeout(() => this.dateInput.classList.remove('force-hover'), 800);
-            }
-            return;
-        }
 
         const formData = new FormData();
         formData.append('title', title);
