@@ -6,6 +6,9 @@ import (
 	"mime/multipart"
 	"testing"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
 	"backend/internal/clients"
 	"backend/internal/models"
 	"backend/internal/services"
@@ -169,7 +172,7 @@ func TestArtworkService_CreateArtwork_StorageFailure(t *testing.T) {
 
 func TestArtworkService_CreateArtwork_DBFailureRollback(t *testing.T) {
 	storage := &mockStorageClient{uploadURL: "url", uploadID: "pid"}
-	db := &mockDatabaseClient{saveErr: errors.New("db save failed")}
+	db := &mockDatabaseClient{saveErr: status.Error(codes.PermissionDenied, "db save rejected")}
 	svc := services.NewArtworkService(storage, db)
 
 	_, err := svc.CreateArtwork(t.Context(), models.Artwork{ID: "123"}, &multipart.FileHeader{})
@@ -263,5 +266,15 @@ func TestCreateArtwork_DuplicateSlugSkipsUpload(t *testing.T) {
 	_, err := svc.CreateArtwork(t.Context(), models.Artwork{Slug: "cafe"}, nil)
 	if !errors.Is(err, models.ErrSlugExists) {
 		t.Fatalf("expected slug conflict, got %v", err)
+	}
+}
+
+func TestCreateArtwork_UncertainCommitKeepsImage(t *testing.T) {
+	storage := &mockStorageClient{uploadID: "art", uploadURL: "https://example.test/art"}
+	db := &mockDatabaseClient{saveErr: context.Canceled}
+	svc := services.NewArtworkService(storage, db)
+	_, err := svc.CreateArtwork(t.Context(), models.Artwork{Slug: "art"}, &multipart.FileHeader{})
+	if !errors.Is(err, context.Canceled) || len(storage.deletedIDs) != 0 {
+		t.Fatalf("err=%v deleted=%v", err, storage.deletedIDs)
 	}
 }
