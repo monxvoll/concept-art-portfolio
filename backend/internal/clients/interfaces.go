@@ -13,6 +13,7 @@ type StorageClient interface {
 }
 
 type ResumeStorageClient interface {
+	DeleteRaw(ctx context.Context, publicID string) error
 	UploadRaw(ctx context.Context, file *multipart.FileHeader) (string, string, error)
 }
 type DatabaseClient interface {
@@ -24,6 +25,6 @@ type DatabaseClient interface {
 }
 
 type ResumeDatabaseClient interface {
-	SaveResumeURL(ctx context.Context, url string) error
+	ReplaceResume(ctx context.Context, url, publicID string) (previousID string, err error)
 	GetResumeURL(ctx context.Context) (string, error)
 }

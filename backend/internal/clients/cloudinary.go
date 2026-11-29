@@ -54,9 +54,16 @@ func (c *CloudinaryClient) upload(ctx context.Context, file *multipart.FileHeade
 
 // DeleteImage deletes an image from Cloudinary using its public ID.
 func (c *CloudinaryClient) DeleteImage(ctx context.Context, publicID string) error {
+	return c.destroy(ctx, publicID, "image")
+}
 
+func (c *CloudinaryClient) DeleteRaw(ctx context.Context, publicID string) error {
+	return c.destroy(ctx, publicID, "raw")
+}
+
+func (c *CloudinaryClient) destroy(ctx context.Context, publicID, resourceType string) error {
 	resp, err := c.cld.Upload.Destroy(ctx, uploader.DestroyParams{
-		PublicID: publicID,
+		PublicID: publicID, ResourceType: resourceType,
 	})
 	if err != nil {
 		return err
