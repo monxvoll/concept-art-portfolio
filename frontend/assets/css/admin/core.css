@@ -121,11 +121,6 @@
     transform: translateY(0);
 }
 
-.login-error.show {
-    opacity: 1;
-    transform: translateY(0);
-}
-
 /* Editable fields indicator: dashed outline on contenteditable elements */
 
 body.admin-mode [contenteditable="true"] {
@@ -330,7 +325,9 @@ body.admin-mode .add-artwork-btn {
 
 .add-artwork-btn:hover {
     color: #34ce57;
-}body.admin-mode .admin-resume-upload {
+}
+
+body.admin-mode .admin-resume-upload {
     display: inline-block !important;
 }
 
@@ -347,4 +344,49 @@ body:not(.admin-mode) .modal__text-pane .ss-main {
 body.admin-mode #modal-project,
 body:not(.admin-mode) #modal-project-input {
     display: none;
+}
+
+.admin-resume-upload {
+    display: none;
+}
+
+#resume-upload-btn {
+    background: var(--accent-color);
+}
+
+#confirm-modal .login-content {
+    padding-bottom: 2.5rem;
+}
+
+#confirm-modal .login-title {
+    width: 100%;
+    text-align: center;
+    padding-bottom: 0.5rem;
+}
+
+#confirm-modal .login-subtitle {
+    margin-bottom: 2rem;
+    white-space: normal;
+    line-height: 1.6;
+    font-size: 1rem;
+    text-align: center;
+    width: 100%;
+}
+
+#confirm-art-title {
+    color: white;
+    font-weight: bold;
+}
+
+.confirm-actions {
+    display: flex;
+    justify-content: center;
+    gap: 1rem;
+    width: 100%;
+}
+
+#confirm-delete {
+    background: rgba(255, 71, 87, 0.9);
+    border-color: rgba(255, 71, 87, 0.9);
+    width: 120px;
 }
