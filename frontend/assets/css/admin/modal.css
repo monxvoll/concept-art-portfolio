@@ -163,3 +163,13 @@ body.admin-mode .login-btn.success {
         overflow: visible;
     }
 }
+
+.add-artwork__form-pane .login-title {
+    text-align: left;
+    margin-bottom: 0.25rem;
+}
+
+.add-artwork__form-pane .login-subtitle {
+    margin-bottom: 1.75rem;
+    text-align: left;
+}

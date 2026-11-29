@@ -137,8 +137,7 @@
     <!-- Resume Modal -->
     <div id="resume-modal" class="modal hidden">
         <div class="modal__overlay" id="resume-overlay"></div>
-        <div class="modal__content"
-            style="max-width: 800px; padding: 2rem; flex-direction: column; align-items: stretch;">
+        <div class="modal__content">
 
             <button id="resume-close" class="modal__close" aria-label="Close">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
@@ -154,9 +153,9 @@
                     <p id="config-resume-role">Concept Artist</p>
                 </div>
                 <div class="resume-header__actions">
-                    <div class="admin-resume-upload" style="display: none;">
-                        <input type="file" id="resume-upload-file" accept="application/pdf" style="display:none;">
-                        <button id="resume-upload-btn" class="login-btn" style="background:var(--accent);">Upload New PDF</button>
+                    <div class="admin-resume-upload">
+                        <input type="file" id="resume-upload-file" accept="application/pdf" hidden>
+                        <button id="resume-upload-btn" class="login-btn">Upload New PDF</button>
                     </div>
                 </div>
             </div>
@@ -250,8 +249,7 @@
                 </div>
 
                 <!-- Download action -->
-                <div class="resume-footer"
-                    style="display: flex; justify-content: flex-end; margin-top: 1.5rem; border-top: 1px solid rgba(255, 255, 255, 0.05); padding-top: 1.5rem;">
+                <div class="resume-footer">
                     <a id="resume-download-btn" target="_blank" rel="noopener noreferrer" hidden class="resume-download-btn" aria-label="Download Resume PDF">
                         <svg viewBox="0 0 24 24">
                             <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z" />
@@ -290,17 +288,14 @@
     <!-- Delete Confirmation Modal -->
     <div id="confirm-modal" class="modal hidden">
         <div class="modal__overlay" id="confirm-overlay"></div>
-        <div class="modal__content login-content" style="padding-bottom: 2.5rem;">
-            <h3 class="login-title" style="width: 100%; text-align: center; padding-bottom: 0.5rem;">Delete Artwork</h3>
-            <p class="login-subtitle"
-                style="margin-bottom: 2rem; white-space: normal; line-height: 1.6; font-size: 1rem; text-align: center; width: 100%;">
-                Are you sure you want to delete "<span id="confirm-art-title"
-                    style="color: white; font-weight: bold;"></span>"?<br><br>This action cannot be undone.
+        <div class="modal__content login-content">
+            <h3 class="login-title">Delete Artwork</h3>
+            <p class="login-subtitle">
+                Are you sure you want to delete "<span id="confirm-art-title"></span>"?<br><br>This action cannot be undone.
             </p>
-            <div style="display: flex; justify-content: center; gap: 1rem; width: 100%;">
+            <div class="confirm-actions">
                 <button id="confirm-cancel" class="cancel-btn">Cancel</button>
-                <button id="confirm-delete" class="login-btn"
-                    style="background: rgba(255, 71, 87, 0.9); border-color: rgba(255, 71, 87, 0.9); width: 120px;">Delete</button>
+                <button id="confirm-delete" class="login-btn">Delete</button>
             </div>
         </div>
     </div>
@@ -336,8 +331,8 @@
 
             <!-- Form pane -->
             <div class="add-artwork__form-pane">
-                <h3 class="login-title" style="text-align:left; margin-bottom:0.25rem;">New Artwork</h3>
-                <p class="login-subtitle" style="margin-bottom:1.75rem; text-align:left;">Add to portfolio</p>
+                <h3 class="login-title">New Artwork</h3>
+                <p class="login-subtitle">Add to portfolio</p>
                 <form id="add-artwork-form" class="login-form">
                     <input type="text" id="add-artwork-title" class="login-input" placeholder="Title" required
                         maxlength="150" autocomplete="off">
