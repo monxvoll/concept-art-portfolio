@@ -13,7 +13,7 @@ type TokenVerifier interface {
 	VerifyIDToken(ctx context.Context, idToken string) (*auth.Token, error)
 }
 
-func FirebaseAuth(verifier TokenVerifier) gin.HandlerFunc {
+func FirebaseAuth(verifier TokenVerifier, adminUID string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		authHeader := c.GetHeader("Authorization")
 		if authHeader == "" {
@@ -33,6 +33,10 @@ func FirebaseAuth(verifier TokenVerifier) gin.HandlerFunc {
 			return
 		}
 
+		if adminUID == "" || token.UID != adminUID {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "administrator access required"})
+			return
+		}
 		c.Set("UID", token.UID)
 		c.Next()
 	}

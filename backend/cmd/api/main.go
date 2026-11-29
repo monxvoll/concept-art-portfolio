@@ -37,7 +37,7 @@ func main() {
 
 	// Init Firebase Auth for Middleware.
 	// Fail fast: never start the server with protected routes left unprotected.
-	app, err := firebase.NewApp(ctx, nil)
+	app, err := firebase.NewApp(ctx, &firebase.Config{ProjectID: cfg.FirebaseProjectID})
 	if err != nil {
 		log.Fatalf("failed to init firebase app: %v", err)
 	}
@@ -45,7 +45,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("failed to init firebase auth: %v", err)
 	}
-	authMiddleware := middleware.FirebaseAuth(authClient)
+	authMiddleware := middleware.FirebaseAuth(authClient, cfg.AdminUID)
 
 	// Wire up layers
 	artworkSvc := services.NewArtworkService(storageClient, dbClient)
