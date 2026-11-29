@@ -23,4 +23,3 @@ type ResumeDatabaseClient interface {
 	SaveResumeURL(url string) error
 	GetResumeURL() (string, error)
 }
-
