@@ -471,3 +471,12 @@ func TestCreateArtwork_DuplicateSlug(t *testing.T) {
 		t.Fatalf("got %d, want 409", w.Code)
 	}
 }
+
+func TestUpdateArtwork_LegacySymbolTitle(t *testing.T) {
+	c, w := newPutContext("existing", `{"title":"!!!","description":"Desc","category":"Character","artwork_date":"2026-01-02","project":"New group"}`)
+	svc := &mockArtworkService{}
+	handlers.NewArtworkHandler(svc).UpdateArtwork(c)
+	if w.Code != http.StatusOK || !svc.updateCalled {
+		t.Fatalf("got %d for edit to legacy artwork", w.Code)
+	}
+}
