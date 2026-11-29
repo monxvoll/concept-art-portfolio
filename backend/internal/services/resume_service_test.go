@@ -6,6 +6,9 @@ import (
 	"mime/multipart"
 	"testing"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
 	"backend/internal/clients"
 	"backend/internal/services"
 )
@@ -82,7 +85,7 @@ func TestResumeService_UploadResume_DBFailure(t *testing.T) {
 		uploadID: "new.pdf", uploadURL: "https://cloudinary.com/dummy/cv.pdf",
 	}
 	mockDB := &mockResumeDatabaseClient{
-		saveErr: errors.New("db save failed"),
+		saveErr: status.Error(codes.PermissionDenied, "db save rejected"),
 	}
 
 	svc := services.NewResumeService(mockStorage, mockDB)
@@ -134,4 +137,14 @@ func (m *mockStorageClient) UploadRaw(ctx context.Context, file *multipart.FileH
 func (m *mockStorageClient) DeleteRaw(ctx context.Context, publicID string) error {
 	m.deletedIDs = append(m.deletedIDs, publicID)
 	return m.deleteErr
+}
+
+func TestUploadResume_UncertainCommitKeepsBothAssets(t *testing.T) {
+	storage := &mockStorageClient{uploadID: "new.pdf", uploadURL: "https://example.test/new.pdf"}
+	db := &mockResumeDatabaseClient{previousID: "old.pdf", saveErr: status.Error(codes.DeadlineExceeded, "commit timed out")}
+	svc := services.NewResumeService(storage, db)
+	_, err := svc.UploadResume(t.Context(), &multipart.FileHeader{})
+	if status.Code(err) != codes.DeadlineExceeded || len(storage.deletedIDs) != 0 {
+		t.Fatalf("err=%v deleted=%v", err, storage.deletedIDs)
+	}
 }

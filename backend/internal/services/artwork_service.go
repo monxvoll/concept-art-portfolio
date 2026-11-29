@@ -4,7 +4,6 @@ import (
 	"context"
 	"log/slog"
 	"mime/multipart"
-	"time"
 
 	"backend/internal/clients"
 	"backend/internal/models"
@@ -46,18 +45,7 @@ func (s *ArtworkService) CreateArtwork(ctx context.Context, artwork models.Artwo
 	// Save artwork to Database
 	err = s.db.SaveArtwork(ctx, artwork)
 	if err != nil {
-		slog.Error("failed to save artwork to database, initiating rollback", "error", err)
-		// Rollback: delete the uploaded image
-		cleanup, cancel := cleanupContext(ctx)
-		defer cancel()
-		rollbackErr := s.storage.DeleteImage(cleanup, upload.PublicID)
-		if rollbackErr != nil {
-			// If rollback fails, we have an orphaned image. Log critically.
-			slog.Error("CRITICAL: failed to rollback image deletion after db save failure",
-				"error", rollbackErr,
-				"publicID", upload.PublicID,
-			)
-		}
+		rollbackUpload(ctx, upload.PublicID, err, s.storage.DeleteImage)
 		return models.Artwork{}, err
 	}
 
@@ -114,9 +102,4 @@ func (s *ArtworkService) UpdateArtwork(ctx context.Context, id string, update mo
 	artwork.Category = update.Category
 	artwork.ArtworkDate = update.ArtworkDate
 	return artwork, nil
-}
-
-// Cleanup must finish even if the client disconnected after the upload.
-func cleanupContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 }

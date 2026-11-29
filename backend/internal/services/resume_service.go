@@ -27,15 +27,13 @@ func (s *ResumeService) UploadResume(ctx context.Context, file *multipart.FileHe
 	}
 
 	previous, err := s.db.ReplaceResume(ctx, url, publicID)
-	cleanup, cancel := cleanupContext(ctx)
-	defer cancel()
 	if err != nil {
-		if cleanupErr := s.storage.DeleteRaw(cleanup, publicID); cleanupErr != nil {
-			slog.Error("failed to roll back resume upload", "publicID", publicID, "error", cleanupErr)
-		}
+		rollbackUpload(ctx, publicID, err, s.storage.DeleteRaw)
 		return "", err
 	}
 	if previous != "" && previous != publicID {
+		cleanup, cancel := cleanupContext(ctx)
+		defer cancel()
 		if err := s.storage.DeleteRaw(cleanup, previous); err != nil {
 			slog.Error("failed to delete replaced resume", "publicID", previous, "error", err)
 		}
