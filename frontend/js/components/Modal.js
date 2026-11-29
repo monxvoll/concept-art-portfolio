@@ -30,6 +30,8 @@ export class Modal {
         this.title = this.modal.querySelector('#modal-title');
         this.category = this.modal.querySelector('#modal-category');
         this.categorySelect = this.modal.querySelector('#modal-category-select');
+        this.project = this.modal.querySelector('#modal-project');
+        this.projectInput = this.modal.querySelector('#modal-project-input');
         this.description = this.modal.querySelector('#modal-description');
         this.date = this.modal.querySelector('#modal-date');
         this.datePicker = this.modal.querySelector('#modal-date-picker');
@@ -238,6 +240,7 @@ export class Modal {
             const currentArt = this.currentProjectGroup[this.currentIndex];
             const payload = {
                 title: titleText,
+                project: this.projectInput.value.trim(),
                 description: descText,
                 category: this.categorySelect ? this.categorySelect.value : this.category.innerText,
                 artwork_date: this.datePicker.value,
@@ -299,8 +302,9 @@ export class Modal {
      */
     open(artwork, pushHistory = true) {
         clearTimeout(this.closeTimer);
-        if (artwork.project) {
-            this.currentProjectGroup = this.artworks.filter(a => a.project === artwork.project);
+        const projectKey = artwork.project?.trim().toLowerCase();
+        if (projectKey) {
+            this.currentProjectGroup = this.artworks.filter(a => a.project?.trim().toLowerCase() === projectKey);
             this.currentIndex = this.currentProjectGroup.findIndex(a => a.id === artwork.id);
         } else {
             this.currentProjectGroup = [artwork];
@@ -328,6 +332,10 @@ export class Modal {
 
         this.image.src = currentArt.image_url;
         this.image.alt = currentArt.title;
+        const project = currentArt.project?.trim() || '';
+        this.project.hidden = !project;
+        this.project.textContent = project && `Project: ${project}`;
+        this.projectInput.value = project;
         this.title.innerText = currentArt.title;
         this.category.innerText = currentArt.category;
         if (this.categorySelect) {

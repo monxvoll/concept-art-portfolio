@@ -106,6 +106,9 @@ func (s *ArtworkService) UpdateArtwork(ctx context.Context, id string, update mo
 		return models.Artwork{}, err
 	}
 
+	if update.Project != nil {
+		artwork.Project = *update.Project
+	}
 	artwork.Title = update.Title
 	artwork.Description = update.Description
 	artwork.Category = update.Category

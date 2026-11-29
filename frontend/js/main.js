@@ -88,7 +88,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 Object.assign(art, updated);
             }
             artworks.sort(byDateDesc);
-            collage.render();
+            renderGallery();
         } catch (e) {
             console.error("Failed to update artwork", e);
             alert(e.message);
@@ -102,7 +102,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const newArtwork = await createArtwork(formData, auth.currentUser);
             artworks.push(newArtwork);
             artworks.sort(byDateDesc);
-            collage.render();
+            renderGallery();
         } catch (e) {
             console.error("Failed to add artwork", e);
             alert(e.message);
@@ -119,7 +119,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         modal.open(artwork);
     }, galleryLoadFailed);
 
-    collage.render();
+    function renderGallery() {
+        const projects = new Map();
+        artworks.forEach(art => {
+            const name = art.project?.trim();
+            if (name && !projects.has(name.toLowerCase())) projects.set(name.toLowerCase(), name);
+        });
+        const suggestions = Array.from(projects.values()).sort().map(name => new Option(name, name));
+        document.getElementById('project-names').replaceChildren(...suggestions);
+        collage.render();
+    }
+    renderGallery();
 
     // -- Resume Modal --
 
@@ -304,7 +314,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const index = artworks.findIndex(a => a.id === artworkToDelete.id);
                 if (index > -1) {
                     artworks.splice(index, 1);
-                    collage.render();
+                    renderGallery();
                 }
             } catch (e) {
                 console.error("Failed to delete artwork", e);

@@ -338,3 +338,13 @@ body:not(.admin-mode) #admin-logout,
 body:not(.admin-mode) .modal__text-pane .ss-main {
     display: none;
 }
+
+#modal-project {
+    color: var(--accent-color);
+    margin-bottom: 1rem;
+}
+
+body.admin-mode #modal-project,
+body:not(.admin-mode) #modal-project-input {
+    display: none;
+}

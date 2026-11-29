@@ -265,3 +265,13 @@ func TestCreateArtwork_DuplicateSlugSkipsUpload(t *testing.T) {
 		t.Fatalf("expected slug conflict, got %v", err)
 	}
 }
+
+func TestUpdateArtwork_ClearProject(t *testing.T) {
+	db := &mockDatabaseClient{artworks: []models.Artwork{{ID: "123", Project: "old"}}}
+	svc := services.NewArtworkService(nil, db)
+	empty := ""
+	updated, err := svc.UpdateArtwork(t.Context(), "123", models.ArtworkUpdate{Project: &empty})
+	if err != nil || updated.Project != "" || db.updates[0].Project == nil {
+		t.Fatalf("project was not cleared: %+v, %v", updated, err)
+	}
+}
