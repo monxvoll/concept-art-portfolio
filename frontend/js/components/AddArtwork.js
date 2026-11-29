@@ -1,3 +1,4 @@
+import { syncScrollLock } from './modalScroll.js';
 // Add artwork modal with image upload (drag-and-drop or file picker)
 export class AddArtwork {
     /**
@@ -58,12 +59,6 @@ export class AddArtwork {
 
         this.closeBtn.addEventListener('click', () => this.close());
         this.overlay.addEventListener('click', () => this.close());
-
-        document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && !this.modal.classList.contains('hidden')) {
-                this.close();
-            }
-        });
 
         this.form.addEventListener('submit', (e) => {
             e.preventDefault();
@@ -132,7 +127,7 @@ export class AddArtwork {
         if (this.slimSelect) this.slimSelect.close();
         if (this.flatpickr) this.flatpickr.close();
         this.modal.classList.add('hidden');
-        document.body.classList.remove('modal-open');
+        syncScrollLock();
         this.reset();
     }
 

@@ -1,3 +1,4 @@
+import { syncScrollLock } from './components/modalScroll.js';
 // Entry point - initializes all components and handles page-level routing
 import { fetchArtworks, deleteArtwork, createArtwork, updateArtwork, fetchResumeURL, uploadResume } from './services/api.js';
 import { Collage } from './components/Collage.js';
@@ -110,7 +111,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     });
 
-    new Admin(loginModalEl);
+    const admin = new Admin(loginModalEl);
 
     // Sort artworks newest-first before initial render
     artworks.sort(byDateDesc);
@@ -199,7 +200,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const closeResume = (pushHistory = true) => {
         resumeModal.classList.add('hidden');
-        document.body.classList.remove('modal-open');
+        syncScrollLock();
         if (pushHistory) {
             window.history.pushState(null, '', window.location.pathname);
         }
@@ -209,11 +210,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     resumeClose.addEventListener('click', () => closeResume(true));
     resumeOverlay.addEventListener('click', () => closeResume(true));
 
-    document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && !resumeModal.classList.contains('hidden')) {
-            closeResume(true);
-        }
-    });
 
     // -- URL Routing --
     // Syncs modal state (artwork / resume) with the browser URL on load and popstate
@@ -290,15 +286,29 @@ document.addEventListener('DOMContentLoaded', async () => {
     const closeConfirmModal = () => {
         if (confirmDelete.disabled) return;
         confirmModal.classList.add('hidden');
-        document.body.classList.toggle('modal-open', Boolean(document.querySelector('.modal:not(.hidden)')));
+        syncScrollLock();
         artworkToDelete = null;
         if (document.activeElement) document.activeElement.blur();
     };
 
-    document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && !confirmModal.classList.contains('hidden')) {
-            closeConfirmModal();
+
+    // Fullscreen has a higher z-index. The dialogs share a z-index and
+    // paint in DOM order, so the last visible dialog is on top.
+    const closeDialog = {
+        'artwork-modal': () => modal.close(),
+        'resume-modal': () => closeResume(true),
+        'login-modal': () => admin.closeModal(),
+        'confirm-modal': closeConfirmModal,
+        'add-artwork-modal': () => addArtworkModal.close()
+    };
+    document.addEventListener('keydown', e => {
+        if (e.key !== 'Escape' || e.defaultPrevented) return;
+        if (!modal.fullscreenView.classList.contains('hidden')) {
+            modal.closeFullscreen();
+            return;
         }
+        const dialogs = document.querySelectorAll('.modal:not(.hidden)');
+        if (dialogs.length) closeDialog[dialogs[dialogs.length - 1].id]();
     });
 
     if (confirmOverlay) confirmOverlay.addEventListener('click', closeConfirmModal);
