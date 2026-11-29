@@ -2,7 +2,7 @@
 export class AddArtwork {
     /**
      * @param {HTMLElement} modalElement - The modal's root DOM element
-     * @param {Function} onAdd - Callback invoked with the new artwork object on submit
+     * @param {Function} onAdd - Callback invoked with the artwork FormData on submit
      */
     constructor(modalElement, onAdd) {
         this.onAdd = onAdd;
@@ -138,16 +138,6 @@ export class AddArtwork {
             URL.revokeObjectURL(this._objectUrl);
             this._objectUrl = null;
         }
-    }
-
-    generateSlug(title) {
-        return title
-            .toLowerCase()
-            .normalize('NFD')
-            .replace(/[\u0300-\u036f]/g, '')
-            .replace(/[^a-z0-9\s-]/g, '')
-            .trim()
-            .replace(/\s+/g, '-');
     }
 
     async submit() {

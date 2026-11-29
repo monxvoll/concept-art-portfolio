@@ -2,7 +2,6 @@ import { config } from '../config.js';
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-auth.js";
 
-// Uses a placeholder config. The user should replace it with their own credentials.
 const firebaseConfig = {
     apiKey: config.firebase?.apiKey || "YOUR_API_KEY",
     authDomain: config.firebase?.authDomain || "YOUR_AUTH_DOMAIN",
