@@ -5,9 +5,10 @@ export class Collage {
      * @param {Array} artworks - Array of artwork objects
      * @param {Function} onArtworkClick - Callback when an artwork card is clicked
      */
-    constructor(container, artworks, onArtworkClick) {
+    constructor(container, artworks, onArtworkClick, loadFailed = false) {
         this.container = container;
         this.artworks = artworks;
+        this.loadFailed = loadFailed;
         this.onArtworkClick = onArtworkClick;
         this.currentColumns = 0;
         this.resizeTimer = null;
@@ -78,6 +79,15 @@ export class Collage {
         if (this.onScroll) window.removeEventListener('scroll', this.onScroll);
         cancelAnimationFrame(this.scrollFrame);
         this.container.innerHTML = '';
+
+        if (this.loadFailed && this.artworks.length === 0) {
+            const message = document.createElement('p');
+            message.setAttribute('role', 'status');
+            message.textContent = 'The gallery could not be loaded. Reload the page to try again.';
+            this.container.appendChild(message);
+            return;
+        }
+        this.loadFailed = false;
 
         const columns = [];
         for (let i = 0; i < this.currentColumns; i++) {
