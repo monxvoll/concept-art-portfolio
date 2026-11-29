@@ -117,3 +117,7 @@ func TestResumeService_GetResumeURL_Error(t *testing.T) {
 		t.Fatal("expected error, got nil")
 	}
 }
+
+func (m *mockStorageClient) UploadRaw(ctx context.Context, file *multipart.FileHeader) (string, string, error) {
+	return m.uploadURL, m.uploadID, m.uploadErr
+}

@@ -12,6 +12,9 @@ type StorageClient interface {
 	DeleteImage(ctx context.Context, publicID string) error
 }
 
+type ResumeStorageClient interface {
+	UploadRaw(ctx context.Context, file *multipart.FileHeader) (string, string, error)
+}
 type DatabaseClient interface {
 	SaveArtwork(ctx context.Context, artwork models.Artwork) error
 	GetArtworkByID(ctx context.Context, id string) (models.Artwork, error)
