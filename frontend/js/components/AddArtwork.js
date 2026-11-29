@@ -135,12 +135,14 @@ export class AddArtwork {
     }
 
     open() {
+        this.modal.inert = false;
         this.modal.classList.remove('hidden');
         document.body.classList.add('modal-open');
         setTimeout(() => this.titleInput.focus(), 100);
     }
 
     close() {
+        this.modal.inert = true;
         if (this.slimSelect) this.slimSelect.close();
         if (this.flatpickr) this.flatpickr.close();
         this.modal.classList.add('hidden');
