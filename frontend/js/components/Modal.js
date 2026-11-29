@@ -126,8 +126,8 @@ export class Modal {
         // Enforce character limits on contenteditable title and description
         const enforceLimit = (element, maxLimit) => {
             element.addEventListener('keydown', (e) => {
-                const allowedKeys = ['Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Tab'];
-                if (allowedKeys.includes(e.key) || e.ctrlKey || e.metaKey) return;
+                const insertsText = e.key.length === 1 || e.key === 'Enter';
+                if (!insertsText || e.ctrlKey || e.metaKey) return;
 
                 if (element.innerText.length >= maxLimit) {
                     e.preventDefault();
