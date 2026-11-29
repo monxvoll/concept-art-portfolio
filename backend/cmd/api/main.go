@@ -2,8 +2,15 @@ package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log"
 	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"time"
 
 	firebase "firebase.google.com/go/v4"
 	"github.com/gin-gonic/gin"
@@ -16,34 +23,42 @@ import (
 )
 
 func main() {
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run() error {
 	ctx := context.Background()
 
 	cfg, err := config.Load()
 	if err != nil {
-		log.Fatalf("failed to load configuration: %v", err)
+		return fmt.Errorf("failed to load configuration: %w", err)
 	}
 
 	// Init Cloudinary
 	storageClient, err := clients.NewCloudinaryClient(cfg.CloudinaryURL)
 	if err != nil {
-		log.Fatalf("failed to init cloudinary: %v", err)
+		return fmt.Errorf("failed to init cloudinary: %w", err)
 	}
 
 	// Init Firestore
 	dbClient, err := clients.NewFirestoreClient(ctx, cfg.FirebaseProjectID)
 	if err != nil {
-		log.Fatalf("failed to init firestore: %v", err)
+		return fmt.Errorf("failed to init firestore: %w", err)
 	}
+
+	defer dbClient.Close()
 
 	// Init Firebase Auth for Middleware.
 	// Fail fast: never start the server with protected routes left unprotected.
 	app, err := firebase.NewApp(ctx, &firebase.Config{ProjectID: cfg.FirebaseProjectID})
 	if err != nil {
-		log.Fatalf("failed to init firebase app: %v", err)
+		return fmt.Errorf("failed to init firebase app: %w", err)
 	}
 	authClient, err := app.Auth(ctx)
 	if err != nil {
-		log.Fatalf("failed to init firebase auth: %v", err)
+		return fmt.Errorf("failed to init firebase auth: %w", err)
 	}
 	authMiddleware := middleware.FirebaseAuth(authClient, cfg.AdminUID)
 
@@ -55,6 +70,9 @@ func main() {
 	resumeHandler := handlers.NewResumeHandler(resumeSvc)
 
 	r := gin.Default()
+	if err := r.SetTrustedProxies(nil); err != nil {
+		return err
+	}
 	// Buffer up to 8 MiB of multipart uploads in RAM before spilling to temp files.
 	r.MaxMultipartMemory = 8 << 20
 
@@ -62,7 +80,18 @@ func main() {
 	r.Use(middleware.CORS(cfg.FrontendOrigin))
 
 	// Serves the entire frontend folder under "/frontend"
-	r.StaticFS("/frontend", http.Dir("../frontend"))
+	dir, err := frontendDirectory(cfg.FrontendDir)
+	if err != nil {
+		return err
+	}
+	r.StaticFS("/frontend", http.Dir(dir))
+	r.GET("/", func(c *gin.Context) {
+		dest := "/frontend/"
+		if c.Request.URL.RawQuery != "" {
+			dest += "?" + c.Request.URL.RawQuery
+		}
+		c.Redirect(http.StatusTemporaryRedirect, dest)
+	})
 
 	// Routes
 	api := r.Group("/api")
@@ -81,9 +110,37 @@ func main() {
 		protected.POST("/resume", middleware.MaxBodySize(handlers.MaxResumeUploadBytes), resumeHandler.UploadResume)
 	}
 
-	// Start the server
-	log.Printf("Server starting on port %s...\n", cfg.Port)
-	if err := r.Run(":" + cfg.Port); err != nil {
-		log.Fatalf("Server failed to start: %v", err)
+	server := &http.Server{Addr: ":" + cfg.Port, Handler: r, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second}
+	stopCtx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	result := make(chan error, 1)
+	go func() { result <- server.ListenAndServe() }()
+	select {
+	case err := <-result:
+		return err
+	case <-stopCtx.Done():
+		shutdown, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		if err := server.Shutdown(shutdown); err != nil {
+			server.Close()
+			return err
+		}
+		if err := <-result; !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+		return nil
 	}
+}
+
+func frontendDirectory(configured string) (string, error) {
+	candidates := []string{"frontend", "../frontend"}
+	if configured != "" {
+		candidates = []string{configured}
+	}
+	for _, dir := range candidates {
+		if stat, err := os.Stat(filepath.Join(dir, "index.html")); err == nil && stat.Mode().IsRegular() {
+			return filepath.Abs(dir)
+		}
+	}
+	return "", fmt.Errorf("frontend index.html missing in %v (set FRONTEND_DIR)", candidates)
 }

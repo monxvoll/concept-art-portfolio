@@ -107,3 +107,4 @@ func (f *FirestoreClient) GetResumeURL() (string, error) {
 	return "", nil
 }
 
+func (f *FirestoreClient) Close() error { return f.client.Close() }
