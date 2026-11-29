@@ -22,8 +22,8 @@ type mockStorageClient struct {
 	deletedIDs []string
 }
 
-func (m *mockStorageClient) UploadImage(ctx context.Context, file *multipart.FileHeader) (string, string, error) {
-	return m.uploadURL, m.uploadID, m.uploadErr
+func (m *mockStorageClient) UploadImage(ctx context.Context, file *multipart.FileHeader) (clients.UploadResult, error) {
+	return clients.UploadResult{URL: m.uploadURL, PublicID: m.uploadID, Width: 320, Height: 240}, m.uploadErr
 }
 
 func (m *mockStorageClient) DeleteImage(ctx context.Context, publicID string) error {
@@ -148,7 +148,7 @@ func TestArtworkService_CreateArtwork_Success(t *testing.T) {
 	if len(db.saved) == 0 {
 		t.Fatal("expected artwork to be saved to db")
 	}
-	if db.saved[0].CloudinaryID != "pid" || db.saved[0].ImageURL != "url" {
+	if db.saved[0].CloudinaryID != "pid" || db.saved[0].ImageURL != "url" || db.saved[0].Width != 320 || db.saved[0].Height != 240 {
 		t.Errorf("expected storage details to be set on artwork")
 	}
 }
