@@ -277,6 +277,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     let artworkToDelete = null;
 
     document.addEventListener('requestDeleteArtwork', (e) => {
+        if (!document.body.classList.contains('admin-mode') || confirmDelete.disabled) return;
         artworkToDelete = e.detail;
         document.body.classList.add('modal-open');
         confirmArtTitle.textContent = artworkToDelete.title;
@@ -284,13 +285,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
     const closeConfirmModal = () => {
-        if (confirmDelete.disabled) return;
+        if (confirmDelete.disabled && document.body.classList.contains('admin-mode')) return;
         confirmModal.classList.add('hidden');
         syncScrollLock();
         artworkToDelete = null;
         if (document.activeElement) document.activeElement.blur();
     };
 
+
+    document.addEventListener('adminModeDeactivated', closeConfirmModal);
 
     // Fullscreen has a higher z-index. The dialogs share a z-index and
     // paint in DOM order, so the last visible dialog is on top.
@@ -315,13 +318,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (confirmCancel) confirmCancel.addEventListener('click', closeConfirmModal);
 
     if (confirmDelete) confirmDelete.addEventListener('click', async () => {
-        if (artworkToDelete && !confirmDelete.disabled) {
+        if (document.body.classList.contains('admin-mode') && artworkToDelete && !confirmDelete.disabled) {
+            const id = artworkToDelete.id;
             confirmDelete.disabled = true;
             try {
 
-                await deleteArtwork(artworkToDelete.id, auth.currentUser);
+                await deleteArtwork(id, auth.currentUser);
                 
-                const index = artworks.findIndex(a => a.id === artworkToDelete.id);
+                const index = artworks.findIndex(a => a.id === id);
                 if (index > -1) {
                     artworks.splice(index, 1);
                     renderGallery();
