@@ -2,6 +2,9 @@ package clients
 
 import (
 	"context"
+	"crypto/sha256"
+	"fmt"
+	"strings"
 
 	"cloud.google.com/go/firestore"
 	"google.golang.org/api/iterator"
@@ -26,9 +29,40 @@ func NewFirestoreClient(ctx context.Context, projectID string) (*FirestoreClient
 	}, nil
 }
 
+// A fixed-size key also works for long Unicode slugs.
+func (f *FirestoreClient) slugRef(slug string) *firestore.DocumentRef {
+	return f.client.Collection("artwork_slugs").Doc(fmt.Sprintf("%x", sha256.Sum256([]byte(slug))))
+}
+
+func (f *FirestoreClient) ArtworkSlugExists(ctx context.Context, slug string) (bool, error) {
+	// Include older links with an eight-character UUID suffix.
+	iter := f.client.Collection("artworks").Where("slug", ">=", slug).Where("slug", "<", slug+".").Documents(ctx)
+	defer iter.Stop()
+	for {
+		doc, err := iter.Next()
+		if err == iterator.Done {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		stored, _ := doc.Data()["slug"].(string)
+		id := doc.Ref.ID
+		if stored == slug || (len(id) >= 8 && strings.TrimSuffix(stored, "-"+id[:8]) == slug) {
+			return true, nil
+		}
+	}
+}
+
 // SaveArtwork saves an artwork document to Firestore.
 func (f *FirestoreClient) SaveArtwork(ctx context.Context, artwork models.Artwork) error {
-	_, err := f.client.Collection("artworks").Doc(artwork.ID).Set(ctx, artwork)
+	batch := f.client.Batch()
+	batch.Create(f.slugRef(artwork.Slug), map[string]string{"id": artwork.ID})
+	batch.Create(f.client.Collection("artworks").Doc(artwork.ID), artwork)
+	_, err := batch.Commit(ctx)
+	if status.Code(err) == codes.AlreadyExists {
+		return models.ErrSlugExists
+	}
 	return err
 }
 
@@ -59,8 +93,24 @@ func (f *FirestoreClient) GetArtworks(ctx context.Context) ([]models.Artwork, er
 
 // DeleteArtwork deletes an artwork document from Firestore by ID.
 func (f *FirestoreClient) DeleteArtwork(ctx context.Context, id string) error {
-	_, err := f.client.Collection("artworks").Doc(id).Delete(ctx)
-	return err
+	ref := f.client.Collection("artworks").Doc(id)
+	return f.client.RunTransaction(ctx, func(ctx context.Context, tx *firestore.Transaction) error {
+		doc, err := tx.Get(ref)
+		if err != nil {
+			return err
+		}
+		slug, _ := doc.Data()["slug"].(string)
+		claim := f.slugRef(slug)
+		owner, err := tx.Get(claim)
+		if err == nil && owner.Data()["id"] == id {
+			if err := tx.Delete(claim); err != nil {
+				return err
+			}
+		} else if err != nil && status.Code(err) != codes.NotFound {
+			return err
+		}
+		return tx.Delete(ref)
+	})
 }
 
 // UpdateArtwork overwrites only the editable fields of an artwork document.

@@ -244,7 +244,7 @@ func TestArtworkHandler_CreateArtwork_GeneratesUniqueSlug(t *testing.T) {
 	if len(mockSvc.created.ID) < 8 {
 		t.Fatalf("expected a generated ID, got %q", mockSvc.created.ID)
 	}
-	want := "cafe-noir-concept-2-" + mockSvc.created.ID[:8]
+	want := "cafe-noir-concept-2"
 	if mockSvc.created.Slug != want {
 		t.Fatalf("expected slug %q, got %q", want, mockSvc.created.Slug)
 	}
@@ -462,5 +462,12 @@ func TestCreateArtwork_RejectsInvalidMetadata(t *testing.T) {
 				t.Fatalf("got %d for invalid %s", w.Code, key)
 			}
 		})
+	}
+}
+
+func TestCreateArtwork_DuplicateSlug(t *testing.T) {
+	w := performCreateArtwork(t, &mockArtworkService{createErr: models.ErrSlugExists}, validCreateFields("Duplicate"), "art.jpg", validJPEGBytes)
+	if w.Code != http.StatusConflict {
+		t.Fatalf("got %d, want 409", w.Code)
 	}
 }

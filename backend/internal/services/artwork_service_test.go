@@ -249,3 +249,19 @@ func TestArtworkService_DeleteArtwork_StorageFails_DBStillDeleted(t *testing.T) 
 		t.Fatalf("se esperaba que la DB borrara '123', pero la libreta tiene: %v", db.deletedIDs)
 	}
 }
+
+func (m *mockDatabaseClient) ArtworkSlugExists(ctx context.Context, slug string) (bool, error) {
+	for _, art := range m.saved {
+		if art.Slug == slug {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+func TestCreateArtwork_DuplicateSlugSkipsUpload(t *testing.T) {
+	svc := services.NewArtworkService(nil, &mockDatabaseClient{saved: []models.Artwork{{Slug: "cafe"}}})
+	_, err := svc.CreateArtwork(t.Context(), models.Artwork{Slug: "cafe"}, nil)
+	if !errors.Is(err, models.ErrSlugExists) {
+		t.Fatalf("expected slug conflict, got %v", err)
+	}
+}

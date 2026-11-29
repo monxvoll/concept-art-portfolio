@@ -17,6 +17,7 @@ type ResumeStorageClient interface {
 	UploadRaw(ctx context.Context, file *multipart.FileHeader) (string, string, error)
 }
 type DatabaseClient interface {
+	ArtworkSlugExists(ctx context.Context, slug string) (bool, error)
 	SaveArtwork(ctx context.Context, artwork models.Artwork) error
 	GetArtworkByID(ctx context.Context, id string) (models.Artwork, error)
 	GetArtworks(ctx context.Context) ([]models.Artwork, error)
