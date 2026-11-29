@@ -12,11 +12,12 @@ import (
 
 // Config holds the application configuration values loaded from environment variables.
 type Config struct {
-	Port                         string
-	FrontendOrigin               string
-	FirebaseProjectID            string
-	GoogleApplicationCredentials string
-	CloudinaryURL                string
+	FrontendDir       string
+	AdminUID          string
+	Port              string
+	FrontendOrigin    string
+	FirebaseProjectID string
+	CloudinaryURL     string
 }
 
 // LoadEnv loads key-value pairs from the first matching .env file found in filenames
@@ -88,7 +89,6 @@ func Load(envFiles ...string) (*Config, error) {
 	}
 
 	firebaseProjectID := os.Getenv("FIREBASE_PROJECT_ID")
-	googleCreds := os.Getenv("GOOGLE_APPLICATION_CREDENTIALS")
 
 	// Resolve Cloudinary URL
 	cloudinaryURL := os.Getenv("CLOUDINARY_URL")
@@ -103,11 +103,12 @@ func Load(envFiles ...string) (*Config, error) {
 	}
 
 	cfg := &Config{
-		Port:                         port,
-		FrontendOrigin:               frontendOrigin,
-		FirebaseProjectID:            firebaseProjectID,
-		GoogleApplicationCredentials: googleCreds,
-		CloudinaryURL:                cloudinaryURL,
+		FrontendDir:       os.Getenv("FRONTEND_DIR"),
+		AdminUID:          strings.TrimSpace(os.Getenv("ADMIN_UID")),
+		Port:              port,
+		FrontendOrigin:    frontendOrigin,
+		FirebaseProjectID: firebaseProjectID,
+		CloudinaryURL:     cloudinaryURL,
 	}
 
 	if err := cfg.Validate(); err != nil {
@@ -121,6 +122,9 @@ func Load(envFiles ...string) (*Config, error) {
 func (c *Config) Validate() error {
 	if c.CloudinaryURL == "" {
 		return fmt.Errorf("missing required configuration: CLOUDINARY_URL (or CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET)")
+	}
+	if c.AdminUID == "" {
+		return fmt.Errorf("missing required configuration: ADMIN_UID")
 	}
 	if c.FirebaseProjectID == "" {
 		return fmt.Errorf("missing required configuration: FIREBASE_PROJECT_ID")

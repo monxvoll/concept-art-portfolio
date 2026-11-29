@@ -9,6 +9,7 @@ import (
 )
 
 func TestLoad_Defaults(t *testing.T) {
+	t.Setenv("ADMIN_UID", "test-uid")
 	// Isolate test from current env vars
 	os.Unsetenv("PORT")
 	os.Unsetenv("FRONTEND_ORIGIN")
@@ -41,6 +42,7 @@ func TestLoad_Defaults(t *testing.T) {
 }
 
 func TestLoad_Validation(t *testing.T) {
+	t.Setenv("ADMIN_UID", "test-uid")
 	os.Unsetenv("FIREBASE_PROJECT_ID")
 	os.Unsetenv("CLOUDINARY_URL")
 	os.Unsetenv("CLOUDINARY_CLOUD_NAME")
@@ -65,6 +67,7 @@ func TestLoad_Validation(t *testing.T) {
 }
 
 func TestLoad_EnvFile(t *testing.T) {
+	t.Setenv("ADMIN_UID", "test-uid")
 	tempDir := t.TempDir()
 	envPath := filepath.Join(tempDir, ".env.test")
 
@@ -104,6 +107,7 @@ CLOUDINARY_URL='cloudinary://key:secret@cloud'
 }
 
 func TestLoad_CloudinaryPartsFallback(t *testing.T) {
+	t.Setenv("ADMIN_UID", "test-uid")
 	os.Unsetenv("CLOUDINARY_URL")
 	os.Setenv("CLOUDINARY_CLOUD_NAME", "mycloud")
 	os.Setenv("CLOUDINARY_API_KEY", "mykey")
@@ -128,5 +132,12 @@ func TestLoad_CloudinaryPartsFallback(t *testing.T) {
 	}
 	if os.Getenv("CLOUDINARY_URL") != expected {
 		t.Errorf("expected env CLOUDINARY_URL to be set to %q, got %q", expected, os.Getenv("CLOUDINARY_URL"))
+	}
+}
+
+func TestValidate_RequiresAdminUID(t *testing.T) {
+	cfg := config.Config{FirebaseProjectID: "project", CloudinaryURL: "cloudinary://test"}
+	if cfg.Validate() == nil {
+		t.Fatal("missing administrator UID accepted")
 	}
 }
