@@ -3,7 +3,12 @@
 // These structs mirror the Firestore document schema defined in the data model diagram.
 package models
 
-import "time"
+import (
+	"errors"
+	"time"
+)
+
+var ErrSlugExists = errors.New("artwork slug already exists")
 
 type Artwork struct {
 	ID           string    `json:"id" firestore:"id"`

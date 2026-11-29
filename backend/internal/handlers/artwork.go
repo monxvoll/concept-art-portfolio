@@ -74,7 +74,7 @@ func (h *ArtworkHandler) CreateArtwork(c *gin.Context) {
 	artwork := models.Artwork{
 		ID:          id,
 		Title:       fields.Title,
-		Slug:        slugify(fields.Title) + "-" + id[:8],
+		Slug:        slugify(fields.Title),
 		Description: fields.Description,
 		Category:    fields.Category,
 		Project:     c.PostForm("project"),
@@ -84,6 +84,10 @@ func (h *ArtworkHandler) CreateArtwork(c *gin.Context) {
 
 	artwork, err = h.svc.CreateArtwork(c.Request.Context(), artwork, file)
 	if err != nil {
+		if errors.Is(err, models.ErrSlugExists) {
+			c.JSON(http.StatusConflict, gin.H{"error": "an artwork with this title already exists"})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create artwork"})
 		return
 	}

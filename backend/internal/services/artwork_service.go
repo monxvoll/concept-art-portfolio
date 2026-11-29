@@ -23,6 +23,13 @@ func NewArtworkService(storage clients.StorageClient, db clients.DatabaseClient)
 }
 
 func (s *ArtworkService) CreateArtwork(ctx context.Context, artwork models.Artwork, file *multipart.FileHeader) (models.Artwork, error) {
+	exists, err := s.db.ArtworkSlugExists(ctx, artwork.Slug)
+	if err != nil {
+		return models.Artwork{}, err
+	}
+	if exists {
+		return models.Artwork{}, models.ErrSlugExists
+	}
 	// Upload image to Storage
 	url, publicID, err := s.storage.UploadImage(ctx, file)
 	if err != nil {
