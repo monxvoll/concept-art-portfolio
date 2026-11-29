@@ -53,11 +53,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
     initConfig();
 
+    let galleryLoadFailed = false;
     try {
         artworks = await fetchArtworks();
     } catch (e) {
         console.error("Failed to fetch artworks:", e);
-        // Fallback to empty array if backend is down
+        galleryLoadFailed = true;
         artworks = [];
     }
 
@@ -117,7 +118,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const collage = new Collage(collageContainer, artworks, (artwork) => {
         modal.open(artwork);
-    });
+    }, galleryLoadFailed);
 
     collage.render();
 
