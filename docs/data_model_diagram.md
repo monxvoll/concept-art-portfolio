@@ -19,9 +19,8 @@ erDiagram
     }
 
     RESUME {
-        string description "Required"
-        string email_contact "Optional"
-        string artstation_url "Optional"
+        string url "Raw PDF delivery URL"
+        string public_id "Present on new uploads"
     }
 ```
 
@@ -37,4 +36,6 @@ Composed of the essential text fields to display the art. A category field is in
 - **artwork_date**: Serves as metadata and will be used for sorting the gallery chronologically.
 
 **RESUME**
-Contains the fundamental fields needed to display a clean and professional resume section without hardcoding the text into the HTML.
+The `config/resume` document identifies the current downloadable PDF. Older documents can contain just the URL. The résumé text itself lives in the frontend.
+
+New artwork writes also create an `artwork_slugs` document keyed by the SHA-256 hash of the canonical slug. Its `id` field identifies the owning artwork.

@@ -1,16 +1,14 @@
 import { onAdminSessionChanged } from '../services/adminSession.js';
+import { syncScrollLock } from './modalScroll.js';
 import { config } from '../config.js';
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-app.js";
-import { getAuth, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-auth.js";
+import { getAuth, setPersistence, browserLocalPersistence, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-auth.js";
 
-const firebaseConfig = {
-    apiKey: config.firebase?.apiKey || "YOUR_API_KEY",
-    authDomain: config.firebase?.authDomain || "YOUR_AUTH_DOMAIN",
-    projectId: config.firebase?.projectId || "YOUR_PROJECT_ID",
-};
-
-const app = initializeApp(firebaseConfig);
+const app = initializeApp(config.firebase);
 export const auth = getAuth(app);
+const persistenceReady = setPersistence(auth, browserLocalPersistence).catch(error => {
+    console.warn('Local session storage is unavailable', error);
+});
 
 export class Admin {
     constructor(modalElement) {
@@ -29,25 +27,25 @@ export class Admin {
         }
     }
 
-    initAuthListener() {
-        onAdminSessionChanged(auth, (user) => {
-            if (user) {
-                console.log("Admin authenticated with Firebase. Enabling Admin Mode...");
-                document.body.classList.add('admin-mode');
-                
-                // Load third-party admin assets, then notify other components
-                this.loadAdminAssets().then(() => {
-                    if (auth.currentUser !== user) return;
-                    document.dispatchEvent(new CustomEvent('adminModeActivated', { detail: { user } }));
-                }).catch(err => {
-                    console.error("Failed to load admin assets:", err);
-                });
-            } else {
-                console.log("Admin logged out from Firebase.");
-                document.body.classList.remove('admin-mode');
-                document.dispatchEvent(new CustomEvent('adminModeDeactivated'));
-            }
+    async initAuthListener() {
+        await persistenceReady;
+        onAdminSessionChanged(auth, user => {
+            this.adminUser = user;
+            this.setEditing(Boolean(user));
         });
+    }
+
+    async setEditing(editing) {
+        document.body.classList.toggle('admin-mode', editing);
+        if (!editing) {
+            document.dispatchEvent(new CustomEvent('adminModeDeactivated'));
+            return;
+        }
+        this.assetsReady ??= this.loadAdminAssets();
+        await this.assetsReady;
+        if (this.adminUser && this.adminUser === auth.currentUser && document.body.classList.contains('admin-mode')) {
+            document.dispatchEvent(new CustomEvent('adminModeActivated', { detail: { user: auth.currentUser } }));
+        }
     }
 
     initEventListeners() {
@@ -56,10 +54,9 @@ export class Admin {
                 e.preventDefault();
                 this.toggleModal();
             }
-            if (e.key === 'Escape' && !this.modal.classList.contains('hidden')) {
-                this.closeModal();
-            }
         });
+
+        document.getElementById('admin-logout').addEventListener('click', () => this.logout());
 
         if (this.closeBtn) {
             this.closeBtn.addEventListener('click', () => this.closeModal());
@@ -75,13 +72,14 @@ export class Admin {
     }
 
     toggleModal() {
-        if (auth.currentUser) {
-            this.logout();
+        if (this.adminUser && this.adminUser === auth.currentUser) {
+            this.setEditing(!document.body.classList.contains('admin-mode'));
             return;
         }
 
         if (this.modal.classList.contains('hidden')) {
             this.modal.classList.remove('hidden');
+            document.body.classList.add('modal-open');
             setTimeout(() => {
                 const emailInput = this.modal.querySelector('#admin-email');
                 if (emailInput) emailInput.focus();
@@ -94,7 +92,7 @@ export class Admin {
     async logout() {
         try {
             await signOut(auth);
-            window.location.reload();
+
         } catch (error) {
             console.error("Logout error:", error);
         }
@@ -102,6 +100,7 @@ export class Admin {
 
     closeModal() {
         this.modal.classList.add('hidden');
+        syncScrollLock();
     }
 
     async authenticate() {
@@ -112,7 +111,11 @@ export class Admin {
         const password = passInput ? passInput.value : '';
 
         if (email.length > 0 && password.length > 0) {
+            const submit = this.form.querySelector('button[type="submit"]');
+            if (submit.disabled) return;
+            submit.disabled = true;
             try {
+                await persistenceReady;
                 await signInWithEmailAndPassword(auth, email, password);
                 this.closeModal();
                 if (emailInput) emailInput.value = '';
@@ -120,16 +123,18 @@ export class Admin {
             } catch (error) {
                 console.error("Authentication failed:", error);
                 alert("Login failed: " + error.message);
+            } finally {
+                submit.disabled = false;
             }
         }
     }
 
     loadAdminAssets() {
         const assets = [
-            { type: 'css', url: 'https://cdn.jsdelivr.net/npm/slim-select@2/dist/slimselect.css' },
-            { type: 'js', url: 'https://cdn.jsdelivr.net/npm/slim-select@2/dist/slimselect.min.js' },
-            { type: 'css', url: 'https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css' },
-            { type: 'js', url: 'https://cdn.jsdelivr.net/npm/flatpickr' }
+            { type: 'css', url: 'https://cdn.jsdelivr.net/npm/slim-select@2.9.2/dist/slimselect.css' },
+            { type: 'js', url: 'https://cdn.jsdelivr.net/npm/slim-select@2.9.2/dist/slimselect.min.js' },
+            { type: 'css', url: 'https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.css' },
+            { type: 'js', url: 'https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js' }
         ];
 
         const loadPromises = assets.map(asset => {
@@ -158,6 +163,6 @@ export class Admin {
             });
         });
 
-        return Promise.all(loadPromises);
+        return Promise.allSettled(loadPromises);
     }
 }

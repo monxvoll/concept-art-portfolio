@@ -82,7 +82,7 @@ func (h *ArtworkHandler) CreateArtwork(c *gin.Context) {
 		Slug:        slug,
 		Description: fields.Description,
 		Category:    fields.Category,
-		Project:     c.PostForm("project"),
+		Project:     strings.TrimSpace(c.PostForm("project")),
 		CreatedAt:   time.Now(),
 		ArtworkDate: fields.ArtworkDate,
 	}
@@ -226,6 +226,9 @@ func slugify(s string) string {
 }
 
 func validateArtworkFields(c *gin.Context, update *models.ArtworkUpdate) bool {
+	if update.Project != nil {
+		*update.Project = strings.TrimSpace(*update.Project)
+	}
 	update.Title = strings.TrimSpace(update.Title)
 	update.Description = strings.TrimSpace(update.Description)
 	update.Category = strings.TrimSpace(update.Category)
