@@ -92,7 +92,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             collage.render();
         } catch (e) {
             console.error("Failed to update artwork", e);
-            alert("Failed to update artwork");
+            alert(e.message);
             throw e;
         }
     });
@@ -108,7 +108,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             collage.render();
         } catch (e) {
             console.error("Failed to add artwork", e);
-            alert("Failed to add artwork");
+            alert(e.message);
             throw e;
         }
     });
@@ -171,7 +171,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
             } catch (err) {
                 console.error("Resume upload failed", err);
-                alert("Upload failed.");
+                alert(err.message);
             } finally {
                 resumeUploadBtn.textContent = 'Upload New PDF';
                 resumeUploadBtn.disabled = false;
@@ -307,7 +307,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
             } catch (e) {
                 console.error("Failed to delete artwork", e);
-                alert("Failed to delete artwork");
+                alert(e.message);
             }
             closeConfirmModal();
         }
