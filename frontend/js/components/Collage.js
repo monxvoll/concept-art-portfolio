@@ -73,6 +73,10 @@ export class Collage {
     }
 
     forceRender() {
+        this.appearObserver?.disconnect();
+        this.touchObserver?.disconnect();
+        if (this.onScroll) window.removeEventListener('scroll', this.onScroll);
+        cancelAnimationFrame(this.scrollFrame);
         this.container.innerHTML = '';
 
         const columns = [];
@@ -86,7 +90,7 @@ export class Collage {
         // Staggered entrance animation: each card delays slightly after the previous
         let appearDelay = 0;
         let appearTimeout = null;
-        const appearObserver = new IntersectionObserver((entries) => {
+        const appearObserver = this.appearObserver = new IntersectionObserver((entries) => {
             entries.forEach(entry => {
                 if (entry.isIntersecting) {
                     setTimeout(() => {
@@ -118,7 +122,7 @@ export class Collage {
                 threshold: 0
             };
 
-            observer = new IntersectionObserver((entries) => {
+            observer = this.touchObserver = new IntersectionObserver((entries) => {
                 entries.forEach(entry => {
                     if (entry.isIntersecting) {
                         entry.target.classList.add('is-active');
@@ -133,9 +137,9 @@ export class Collage {
             let wasAtBottom = false;
             let scrollTicking = false;
 
-            window.addEventListener('scroll', () => {
+            this.onScroll = () => {
                 if (!scrollTicking) {
-                    window.requestAnimationFrame(() => {
+                    this.scrollFrame = window.requestAnimationFrame(() => {
                         const isAtBottom = (window.innerHeight + window.scrollY) >= document.documentElement.scrollHeight - 150;
 
                         if (isAtBottom) {
@@ -172,7 +176,8 @@ export class Collage {
                     });
                     scrollTicking = true;
                 }
-            }, { passive: true });
+            };
+            window.addEventListener('scroll', this.onScroll, { passive: true });
         }
 
         // Build each artwork card and distribute into columns (round-robin)
