@@ -12,6 +12,7 @@ import (
 
 // Config holds the application configuration values loaded from environment variables.
 type Config struct {
+	AdminUID          string
 	Port              string
 	FrontendOrigin    string
 	FirebaseProjectID string
@@ -101,6 +102,7 @@ func Load(envFiles ...string) (*Config, error) {
 	}
 
 	cfg := &Config{
+		AdminUID:          strings.TrimSpace(os.Getenv("ADMIN_UID")),
 		Port:              port,
 		FrontendOrigin:    frontendOrigin,
 		FirebaseProjectID: firebaseProjectID,
@@ -118,6 +120,9 @@ func Load(envFiles ...string) (*Config, error) {
 func (c *Config) Validate() error {
 	if c.CloudinaryURL == "" {
 		return fmt.Errorf("missing required configuration: CLOUDINARY_URL (or CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET)")
+	}
+	if c.AdminUID == "" {
+		return fmt.Errorf("missing required configuration: ADMIN_UID")
 	}
 	if c.FirebaseProjectID == "" {
 		return fmt.Errorf("missing required configuration: FIREBASE_PROJECT_ID")

@@ -34,7 +34,7 @@ func TestAuthMiddleware_ValidToken(t *testing.T) {
 	c.Request.Header.Set("Authorization", "Bearer valid-token")
 
 	mockAuth := &mockAuthClient{}
-	mw := middleware.FirebaseAuth(mockAuth)
+	mw := middleware.FirebaseAuth(mockAuth, "test-uid")
 
 	mw(c)
 
@@ -55,7 +55,7 @@ func TestAuthMiddleware_InvalidToken(t *testing.T) {
 	c.Request.Header.Set("Authorization", "Bearer invalid-token")
 
 	mockAuth := &mockAuthClient{verifyErr: errors.New("invalid token")}
-	mw := middleware.FirebaseAuth(mockAuth)
+	mw := middleware.FirebaseAuth(mockAuth, "test-uid")
 
 	mw(c)
 
@@ -72,8 +72,19 @@ func TestAuthMiddleware_RejectsMalformedScheme(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest("GET", "/", nil)
 	c.Request.Header.Set("Authorization", "OtherBearer token")
-	middleware.FirebaseAuth(&mockAuthClient{})(c)
+	middleware.FirebaseAuth(&mockAuthClient{}, "test-uid")(c)
 	if w.Code != http.StatusUnauthorized {
 		t.Fatalf("got %d, want 401", w.Code)
+	}
+}
+
+func TestAuthMiddleware_RejectsOtherUser(t *testing.T) {
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest("GET", "/", nil)
+	c.Request.Header.Set("Authorization", "Bearer valid-token")
+	middleware.FirebaseAuth(&mockAuthClient{}, "other-uid")(c)
+	if w.Code != http.StatusForbidden || !c.IsAborted() {
+		t.Fatalf("got %d, want 403", w.Code)
 	}
 }
