@@ -2,6 +2,9 @@ package clients
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"github.com/google/uuid"
 	"mime/multipart"
 
 	"github.com/cloudinary/cloudinary-go/v2"
@@ -22,29 +25,54 @@ func NewCloudinaryClient(url string) (*CloudinaryClient, error) {
 }
 
 // UploadImage uploads a file to Cloudinary and returns its secure URL and public ID.
-func (c *CloudinaryClient) UploadImage(file *multipart.FileHeader) (string, string, error) {
+func (c *CloudinaryClient) UploadImage(ctx context.Context, file *multipart.FileHeader) (string, string, error) {
+	return c.upload(ctx, file, uploader.UploadParams{Folder: "concept-art-portfolio", ResourceType: "image"})
+}
+func (c *CloudinaryClient) UploadRaw(ctx context.Context, file *multipart.FileHeader) (string, string, error) {
+	return c.upload(ctx, file, uploader.UploadParams{Folder: "concept-art-portfolio", ResourceType: "raw", PublicID: uuid.NewString() + ".pdf"})
+}
+func (c *CloudinaryClient) upload(ctx context.Context, file *multipart.FileHeader, params uploader.UploadParams) (string, string, error) {
 	f, err := file.Open()
 	if err != nil {
 		return "", "", err
 	}
 	defer f.Close()
 
-	ctx := context.Background()
-	resp, err := c.cld.Upload.Upload(ctx, f, uploader.UploadParams{
-		Folder: "concept-art-portfolio",
-	})
+	resp, err := c.cld.Upload.Upload(ctx, f, params)
 	if err != nil {
 		return "", "", err
 	}
 
+	if resp.Error.Message != "" {
+		return "", "", errors.New(resp.Error.Message)
+	}
+	if resp.SecureURL == "" || resp.PublicID == "" {
+		return "", "", errors.New("Cloudinary returned incomplete asset metadata")
+	}
 	return resp.SecureURL, resp.PublicID, nil
 }
 
 // DeleteImage deletes an image from Cloudinary using its public ID.
-func (c *CloudinaryClient) DeleteImage(publicID string) error {
-	ctx := context.Background()
-	_, err := c.cld.Upload.Destroy(ctx, uploader.DestroyParams{
-		PublicID: publicID,
+func (c *CloudinaryClient) DeleteImage(ctx context.Context, publicID string) error {
+	return c.destroy(ctx, publicID, "image")
+}
+
+func (c *CloudinaryClient) DeleteRaw(ctx context.Context, publicID string) error {
+	return c.destroy(ctx, publicID, "raw")
+}
+
+func (c *CloudinaryClient) destroy(ctx context.Context, publicID, resourceType string) error {
+	resp, err := c.cld.Upload.Destroy(ctx, uploader.DestroyParams{
+		PublicID: publicID, ResourceType: resourceType,
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	if resp.Error.Message != "" {
+		return errors.New(resp.Error.Message)
+	}
+	if resp.Result != "ok" && resp.Result != "not found" {
+		return fmt.Errorf("unexpected Cloudinary destroy result %q", resp.Result)
+	}
+	return nil
 }

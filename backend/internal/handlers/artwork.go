@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"errors"
 	"io"
 	"mime/multipart"
@@ -27,10 +28,10 @@ var allowedImageTypes = map[string]bool{
 }
 
 type ArtworkServiceInterface interface {
-	CreateArtwork(artwork models.Artwork, file *multipart.FileHeader) error
-	GetArtworks() ([]models.Artwork, error)
-	DeleteArtwork(id string) error
-	UpdateArtwork(id string, update models.ArtworkUpdate) (models.Artwork, error)
+	CreateArtwork(ctx context.Context, artwork models.Artwork, file *multipart.FileHeader) (models.Artwork, error)
+	GetArtworks(ctx context.Context) ([]models.Artwork, error)
+	DeleteArtwork(ctx context.Context, id string) error
+	UpdateArtwork(ctx context.Context, id string, update models.ArtworkUpdate) (models.Artwork, error)
 }
 
 type ArtworkHandler struct {
@@ -47,12 +48,17 @@ func (h *ArtworkHandler) CreateArtwork(c *gin.Context) {
 	}
 	defer removeMultipartForm(c)
 
-	title := c.PostForm("title")
-	if title == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "title is required"})
+	fields := models.ArtworkUpdate{
+		Title: c.PostForm("title"), Description: c.PostForm("description"), Category: c.PostForm("category"), ArtworkDate: c.PostForm("artwork_date"),
+	}
+	if !validateArtworkFields(c, &fields) {
 		return
 	}
-
+	slug := slugify(fields.Title)
+	if slug == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "title must contain a letter or number"})
+		return
+	}
 	file, err := c.FormFile("image")
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "image file is required"})
@@ -72,17 +78,21 @@ func (h *ArtworkHandler) CreateArtwork(c *gin.Context) {
 	id := uuid.New().String()
 	artwork := models.Artwork{
 		ID:          id,
-		Title:       title,
-		Slug:        slugify(title) + "-" + id[:8],
-		Description: c.PostForm("description"),
-		Category:    c.PostForm("category"),
+		Title:       fields.Title,
+		Slug:        slug,
+		Description: fields.Description,
+		Category:    fields.Category,
 		Project:     c.PostForm("project"),
 		CreatedAt:   time.Now(),
-		ArtworkDate: c.PostForm("artwork_date"),
+		ArtworkDate: fields.ArtworkDate,
 	}
 
-	err = h.svc.CreateArtwork(artwork, file)
+	artwork, err = h.svc.CreateArtwork(c.Request.Context(), artwork, file)
 	if err != nil {
+		if errors.Is(err, models.ErrSlugExists) {
+			c.JSON(http.StatusConflict, gin.H{"error": "an artwork with this title already exists"})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create artwork"})
 		return
 	}
@@ -91,7 +101,7 @@ func (h *ArtworkHandler) CreateArtwork(c *gin.Context) {
 }
 
 func (h *ArtworkHandler) GetArtworks(c *gin.Context) {
-	artworks, err := h.svc.GetArtworks()
+	artworks, err := h.svc.GetArtworks(c.Request.Context())
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get artworks"})
 		return
@@ -116,7 +126,7 @@ func (h *ArtworkHandler) DeleteArtwork(c *gin.Context) {
 		return
 	}
 
-	err := h.svc.DeleteArtwork(id)
+	err := h.svc.DeleteArtwork(c.Request.Context(), id)
 	if err != nil {
 		if isNotFound(err) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "artwork not found"})
@@ -154,17 +164,11 @@ func (h *ArtworkHandler) UpdateArtwork(c *gin.Context) {
 		return
 	}
 
-	update.Title = strings.TrimSpace(update.Title)
-	update.Description = strings.TrimSpace(update.Description)
-	update.Category = strings.TrimSpace(update.Category)
-	update.ArtworkDate = strings.TrimSpace(update.ArtworkDate)
-
-	if update.Title == "" || update.Description == "" || update.Category == "" || update.ArtworkDate == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "title, description, category, and artwork_date are required"})
+	if !validateArtworkFields(c, &update) {
 		return
 	}
 
-	artwork, err := h.svc.UpdateArtwork(id, update)
+	artwork, err := h.svc.UpdateArtwork(c.Request.Context(), id, update)
 	if err != nil {
 		if isNotFound(err) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "artwork not found"})
@@ -219,4 +223,22 @@ func slugify(s string) string {
 		}
 	}
 	return strings.Trim(b.String(), "-")
+}
+
+func validateArtworkFields(c *gin.Context, update *models.ArtworkUpdate) bool {
+	update.Title = strings.TrimSpace(update.Title)
+	update.Description = strings.TrimSpace(update.Description)
+	update.Category = strings.TrimSpace(update.Category)
+	update.ArtworkDate = strings.TrimSpace(update.ArtworkDate)
+
+	if update.Title == "" || update.Description == "" || update.Category == "" || update.ArtworkDate == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "title, description, category, and artwork_date are required"})
+		return false
+	}
+
+	if _, err := time.Parse(time.DateOnly, update.ArtworkDate); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "artwork_date must be a valid date in YYYY-MM-DD format"})
+		return false
+	}
+	return true
 }
