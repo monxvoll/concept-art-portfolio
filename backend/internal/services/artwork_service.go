@@ -20,12 +20,12 @@ func NewArtworkService(storage clients.StorageClient, db clients.DatabaseClient)
 	}
 }
 
-func (s *ArtworkService) CreateArtwork(artwork models.Artwork, file *multipart.FileHeader) error {
+func (s *ArtworkService) CreateArtwork(artwork models.Artwork, file *multipart.FileHeader) (models.Artwork, error) {
 	// Upload image to Storage
 	url, publicID, err := s.storage.UploadImage(file)
 	if err != nil {
 		slog.Error("failed to upload image", "error", err)
-		return err
+		return models.Artwork{}, err
 	}
 
 	// Update artwork model with storage details
@@ -45,10 +45,10 @@ func (s *ArtworkService) CreateArtwork(artwork models.Artwork, file *multipart.F
 				"publicID", publicID,
 			)
 		}
-		return err
+		return models.Artwork{}, err
 	}
 
-	return nil
+	return artwork, nil
 }
 
 func (s *ArtworkService) GetArtworks() ([]models.Artwork, error) {

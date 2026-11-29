@@ -72,10 +72,11 @@ type mockArtworkService struct {
 	created      models.Artwork
 }
 
-func (m *mockArtworkService) CreateArtwork(artwork models.Artwork, file *multipart.FileHeader) error {
+func (m *mockArtworkService) CreateArtwork(artwork models.Artwork, file *multipart.FileHeader) (models.Artwork, error) {
 	m.createCalled = true
 	m.created = artwork
-	return m.createErr
+	artwork.ImageURL = "https://example.com/uploaded.jpg"
+	return artwork, m.createErr
 }
 
 func (m *mockArtworkService) GetArtworks() ([]models.Artwork, error) {
@@ -290,6 +291,10 @@ func TestArtworkHandler_CreateArtwork_Success(t *testing.T) {
 
 			if w.Code != http.StatusCreated {
 				t.Fatalf("expected 201 Created, got %d (body: %s)", w.Code, w.Body.String())
+			}
+			var created models.Artwork
+			if err := json.Unmarshal(w.Body.Bytes(), &created); err != nil || created.ImageURL == "" {
+				t.Fatalf("missing uploaded image: %s", w.Body.String())
 			}
 			if !mockSvc.createCalled {
 				t.Fatal("expected service to be called for valid image")

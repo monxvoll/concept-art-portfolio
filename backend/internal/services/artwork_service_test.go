@@ -140,7 +140,7 @@ func TestArtworkService_CreateArtwork_Success(t *testing.T) {
 	db := &mockDatabaseClient{}
 	svc := services.NewArtworkService(storage, db)
 
-	err := svc.CreateArtwork(models.Artwork{ID: "123"}, &multipart.FileHeader{})
+	_, err := svc.CreateArtwork(models.Artwork{ID: "123"}, &multipart.FileHeader{})
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
@@ -157,7 +157,7 @@ func TestArtworkService_CreateArtwork_StorageFailure(t *testing.T) {
 	db := &mockDatabaseClient{}
 	svc := services.NewArtworkService(storage, db)
 
-	err := svc.CreateArtwork(models.Artwork{ID: "123"}, &multipart.FileHeader{})
+	_, err := svc.CreateArtwork(models.Artwork{ID: "123"}, &multipart.FileHeader{})
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -171,7 +171,7 @@ func TestArtworkService_CreateArtwork_DBFailureRollback(t *testing.T) {
 	db := &mockDatabaseClient{saveErr: errors.New("db save failed")}
 	svc := services.NewArtworkService(storage, db)
 
-	err := svc.CreateArtwork(models.Artwork{ID: "123"}, &multipart.FileHeader{})
+	_, err := svc.CreateArtwork(models.Artwork{ID: "123"}, &multipart.FileHeader{})
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
