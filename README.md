@@ -21,7 +21,7 @@ A masonry gallery for David Ponguta’s concept art, with project navigation, sh
    go run ./cmd/api
    ```
 
-The server serves the gallery under `/frontend/` and its API under `/api`. Set `PORT` to change the listening port. Set an absolute `FRONTEND_DIR` if the binary runs outside the repository. For a separate frontend on `http://localhost:5500`, the client uses the local API on port 8080. For other origins, set `window.APP_CONFIG.apiUrl` before the app module loads and set `FRONTEND_ORIGIN` on the API to the frontend’s exact origin.
+The server serves the gallery under `/frontend/` and its API under `/api`. Set `PORT` to change the listening port. Set an absolute `FRONTEND_DIR` if the binary runs outside the repository. A standalone frontend on a loopback host defaults to the API on port 8080. A frontend served by the Go server uses its own origin on any port. To point at a different API, set `window.APP_CONFIG.apiUrl` before the app module loads and set `FRONTEND_ORIGIN` on the API to the frontend’s exact origin.
 
 ## Manage the portfolio
 

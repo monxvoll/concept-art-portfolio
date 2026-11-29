@@ -211,7 +211,8 @@ export class Collage {
                     widths.push(art.width);
                 }
                 const thumbnail = w => art.image_url.replace('/image/upload/', `/image/upload/f_auto,q_auto,c_limit,w_${w}/`);
-                img.sizes = `(max-width: 768px) 100vw, (max-width: 1200px) 50vw, min(33vw, 634px)`;
+                // The container (including its max-width), not the viewport, selects the column count.
+                img.sizes = `min(${100 / columns.length}vw, ${Math.ceil(1900 / columns.length)}px)`;
                 img.srcset = widths.map(w => `${thumbnail(w)} ${w}w`).join(', ');
                 img.src = thumbnail(widths[0]);
             } else {

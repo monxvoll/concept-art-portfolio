@@ -1,12 +1,14 @@
 package handlers
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
 	"mime/multipart"
 	"net/http"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -72,7 +74,7 @@ func (h *ResumeHandler) GetResume(c *gin.Context) {
 }
 
 // isPDF reports whether the uploaded file has a .pdf extension and
-// starts with the PDF magic bytes.
+// contains the PDF header and a complete final cross-reference trailer.
 func isPDF(file *multipart.FileHeader) (bool, error) {
 	if !strings.EqualFold(filepath.Ext(file.Filename), ".pdf") {
 		return false, nil
@@ -92,5 +94,19 @@ func isPDF(file *multipart.FileHeader) (bool, error) {
 		}
 		return false, err
 	}
-	return string(header) == pdfMagic, nil
+	if string(header) != pdfMagic {
+		return false, nil
+	}
+	// Both classic xref tables and xref streams end with this trailer.
+	tail := make([]byte, min(file.Size, 1024))
+	if _, err := f.ReadAt(tail, file.Size-int64(len(tail))); err != nil {
+		return false, err
+	}
+	fields := bytes.Fields(tail)
+	n := len(fields)
+	if n < 3 || string(fields[n-1]) != "%%EOF" || string(fields[n-3]) != "startxref" {
+		return false, nil
+	}
+	offset, err := strconv.ParseInt(string(fields[n-2]), 10, 64)
+	return err == nil && offset >= int64(len(pdfMagic)) && offset < file.Size, nil
 }

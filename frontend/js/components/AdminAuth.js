@@ -1,7 +1,8 @@
+import { onAdminSessionChanged } from '../services/adminSession.js';
 import { syncScrollLock } from './modalScroll.js';
 import { config } from '../config.js';
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-app.js";
-import { getAuth, setPersistence, browserLocalPersistence, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-auth.js";
+import { getAuth, setPersistence, browserLocalPersistence, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-auth.js";
 
 const app = initializeApp(config.firebase);
 export const auth = getAuth(app);
@@ -28,7 +29,10 @@ export class Admin {
 
     async initAuthListener() {
         await persistenceReady;
-        onAuthStateChanged(auth, user => this.setEditing(Boolean(user)));
+        onAdminSessionChanged(auth, user => {
+            this.adminUser = user;
+            this.setEditing(Boolean(user));
+        });
     }
 
     async setEditing(editing) {
@@ -39,7 +43,7 @@ export class Admin {
         }
         this.assetsReady ??= this.loadAdminAssets();
         await this.assetsReady;
-        if (auth.currentUser && document.body.classList.contains('admin-mode')) {
+        if (this.adminUser && this.adminUser === auth.currentUser && document.body.classList.contains('admin-mode')) {
             document.dispatchEvent(new CustomEvent('adminModeActivated', { detail: { user: auth.currentUser } }));
         }
     }
@@ -68,7 +72,7 @@ export class Admin {
     }
 
     toggleModal() {
-        if (auth.currentUser) {
+        if (this.adminUser && this.adminUser === auth.currentUser) {
             this.setEditing(!document.body.classList.contains('admin-mode'));
             return;
         }
