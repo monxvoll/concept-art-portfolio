@@ -8,11 +8,11 @@ import (
 )
 
 type ResumeService struct {
-	storage clients.StorageClient
+	storage clients.ResumeStorageClient
 	db      clients.ResumeDatabaseClient
 }
 
-func NewResumeService(storage clients.StorageClient, db clients.ResumeDatabaseClient) *ResumeService {
+func NewResumeService(storage clients.ResumeStorageClient, db clients.ResumeDatabaseClient) *ResumeService {
 	return &ResumeService{
 		storage: storage,
 		db:      db,
@@ -20,7 +20,7 @@ func NewResumeService(storage clients.StorageClient, db clients.ResumeDatabaseCl
 }
 
 func (s *ResumeService) UploadResume(ctx context.Context, file *multipart.FileHeader) (string, error) {
-	url, _, err := s.storage.UploadImage(ctx, file)
+	url, _, err := s.storage.UploadRaw(ctx, file)
 	if err != nil {
 		return "", err
 	}

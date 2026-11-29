@@ -2,6 +2,7 @@ package clients
 
 import (
 	"context"
+	"github.com/google/uuid"
 	"mime/multipart"
 
 	"github.com/cloudinary/cloudinary-go/v2"
@@ -23,15 +24,19 @@ func NewCloudinaryClient(url string) (*CloudinaryClient, error) {
 
 // UploadImage uploads a file to Cloudinary and returns its secure URL and public ID.
 func (c *CloudinaryClient) UploadImage(ctx context.Context, file *multipart.FileHeader) (string, string, error) {
+	return c.upload(ctx, file, uploader.UploadParams{Folder: "concept-art-portfolio", ResourceType: "image"})
+}
+func (c *CloudinaryClient) UploadRaw(ctx context.Context, file *multipart.FileHeader) (string, string, error) {
+	return c.upload(ctx, file, uploader.UploadParams{Folder: "concept-art-portfolio", ResourceType: "raw", PublicID: uuid.NewString() + ".pdf"})
+}
+func (c *CloudinaryClient) upload(ctx context.Context, file *multipart.FileHeader, params uploader.UploadParams) (string, string, error) {
 	f, err := file.Open()
 	if err != nil {
 		return "", "", err
 	}
 	defer f.Close()
 
-	resp, err := c.cld.Upload.Upload(ctx, f, uploader.UploadParams{
-		Folder: "concept-art-portfolio",
-	})
+	resp, err := c.cld.Upload.Upload(ctx, f, params)
 	if err != nil {
 		return "", "", err
 	}
