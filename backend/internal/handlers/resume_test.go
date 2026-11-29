@@ -60,12 +60,22 @@ func performResumeUpload(t *testing.T, svc *mockResumeService, filename string, 
 	return w
 }
 
+const completePDF = "%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Count 1 /Kids [3 0 R] >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>\nendobj\nxref\n0 4\n0000000000 65535 f\r\n0000000009 00000 n\r\n0000000058 00000 n\r\n0000000115 00000 n\r\ntrailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n186\n%%EOF\n"
+
+func TestResumeHandler_UploadResume_Truncated(t *testing.T) {
+	svc := &mockResumeService{}
+	w := performResumeUpload(t, svc, "cv.pdf", []byte(completePDF[:len(completePDF)-6]))
+	if w.Code != http.StatusBadRequest || svc.called {
+		t.Fatalf("truncated PDF reached upload: HTTP %d, called %v", w.Code, svc.called)
+	}
+}
+
 func TestResumeHandler_UploadResume_Success(t *testing.T) {
 	mockSvc := &mockResumeService{
 		fileURL: "https://cloudinary.com/dummy/cv.pdf",
 	}
 
-	w := performResumeUpload(t, mockSvc, "cv.pdf", []byte("%PDF-1.4 dummy"))
+	w := performResumeUpload(t, mockSvc, "cv.pdf", []byte(completePDF))
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("expected 200 OK, got %d", w.Code)
@@ -75,7 +85,7 @@ func TestResumeHandler_UploadResume_Success(t *testing.T) {
 func TestResumeHandler_UploadResume_WrongExtension(t *testing.T) {
 	mockSvc := &mockResumeService{}
 
-	w := performResumeUpload(t, mockSvc, "photo.png", []byte("%PDF-1.4 dummy"))
+	w := performResumeUpload(t, mockSvc, "photo.png", []byte(completePDF))
 
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 Bad Request, got %d", w.Code)
