@@ -81,9 +81,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Initialize components
     const modal = new Modal(artworkModalEl, artworks, async (id, data) => {
         try {
-            if (!auth.currentUser) throw new Error("Not logged in");
-            const token = await auth.currentUser.getIdToken();
-            const updated = await updateArtwork(id, data, token);
+
+            const updated = await updateArtwork(id, data, auth.currentUser);
             const art = artworks.find(a => a.id === id);
             if (art) {
                 Object.assign(art, updated);
@@ -96,13 +95,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             throw e;
         }
     });
-    const admin = new Admin(loginModalEl);
     
     const addArtworkModal = new AddArtwork(addArtworkModalEl, async (formData) => {
         try {
-            if (!auth.currentUser) throw new Error("Not logged in");
-            const token = await auth.currentUser.getIdToken();
-            const newArtwork = await createArtwork(formData, token);
+
+            const newArtwork = await createArtwork(formData, auth.currentUser);
             artworks.push(newArtwork);
             artworks.sort(byDateDesc);
             collage.render();
@@ -112,6 +109,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             throw e;
         }
     });
+
+    new Admin(loginModalEl);
 
     // Sort artworks newest-first before initial render
     artworks.sort(byDateDesc);
@@ -155,8 +154,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (!file) return;
 
             try {
-                if (!auth.currentUser) throw new Error("Not logged in");
-                const token = await auth.currentUser.getIdToken();
+
                 
                 resumeUploadBtn.textContent = 'Uploading...';
                 resumeUploadBtn.disabled = true;
@@ -164,7 +162,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const formData = new FormData();
                 formData.append('resume', file);
                 
-                const data = await uploadResume(formData, token);
+                const data = await uploadResume(formData, auth.currentUser);
                 if (data.url) {
                     showResumeLink(data.url);
                     alert("Resume updated!");
@@ -296,9 +294,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (confirmDelete) confirmDelete.addEventListener('click', async () => {
         if (artworkToDelete) {
             try {
-                if (!auth.currentUser) throw new Error("Not logged in");
-                const token = await auth.currentUser.getIdToken();
-                await deleteArtwork(artworkToDelete.id, token);
+
+                await deleteArtwork(artworkToDelete.id, auth.currentUser);
                 
                 const index = artworks.findIndex(a => a.id === artworkToDelete.id);
                 if (index > -1) {

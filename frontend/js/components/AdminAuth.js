@@ -1,15 +1,12 @@
 import { config } from '../config.js';
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-app.js";
-import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-auth.js";
+import { getAuth, setPersistence, browserLocalPersistence, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-auth.js";
 
-const firebaseConfig = {
-    apiKey: config.firebase?.apiKey || "YOUR_API_KEY",
-    authDomain: config.firebase?.authDomain || "YOUR_AUTH_DOMAIN",
-    projectId: config.firebase?.projectId || "YOUR_PROJECT_ID",
-};
-
-const app = initializeApp(firebaseConfig);
+const app = initializeApp(config.firebase);
 export const auth = getAuth(app);
+const persistenceReady = setPersistence(auth, browserLocalPersistence).catch(error => {
+    console.warn('Local session storage is unavailable', error);
+});
 
 export class Admin {
     constructor(modalElement) {
@@ -28,24 +25,22 @@ export class Admin {
         }
     }
 
-    initAuthListener() {
-        onAuthStateChanged(auth, (user) => {
-            if (user) {
-                console.log("Admin authenticated with Firebase. Enabling Admin Mode...");
-                document.body.classList.add('admin-mode');
-                
-                // Load third-party admin assets, then notify other components
-                this.loadAdminAssets().then(() => {
-                    document.dispatchEvent(new CustomEvent('adminModeActivated', { detail: { user } }));
-                }).catch(err => {
-                    console.error("Failed to load admin assets:", err);
-                });
-            } else {
-                console.log("Admin logged out from Firebase.");
-                document.body.classList.remove('admin-mode');
-                document.dispatchEvent(new CustomEvent('adminModeDeactivated'));
-            }
-        });
+    async initAuthListener() {
+        await persistenceReady;
+        onAuthStateChanged(auth, user => this.setEditing(Boolean(user)));
+    }
+
+    async setEditing(editing) {
+        document.body.classList.toggle('admin-mode', editing);
+        if (!editing) {
+            document.dispatchEvent(new CustomEvent('adminModeDeactivated'));
+            return;
+        }
+        this.assetsReady ??= this.loadAdminAssets();
+        await this.assetsReady;
+        if (auth.currentUser && document.body.classList.contains('admin-mode')) {
+            document.dispatchEvent(new CustomEvent('adminModeActivated', { detail: { user: auth.currentUser } }));
+        }
     }
 
     initEventListeners() {
@@ -58,6 +53,8 @@ export class Admin {
                 this.closeModal();
             }
         });
+
+        document.getElementById('admin-logout').addEventListener('click', () => this.logout());
 
         if (this.closeBtn) {
             this.closeBtn.addEventListener('click', () => this.closeModal());
@@ -74,7 +71,7 @@ export class Admin {
 
     toggleModal() {
         if (auth.currentUser) {
-            this.logout();
+            this.setEditing(!document.body.classList.contains('admin-mode'));
             return;
         }
 
@@ -92,7 +89,7 @@ export class Admin {
     async logout() {
         try {
             await signOut(auth);
-            window.location.reload();
+
         } catch (error) {
             console.error("Logout error:", error);
         }
@@ -111,6 +108,7 @@ export class Admin {
 
         if (email.length > 0 && password.length > 0) {
             try {
+                await persistenceReady;
                 await signInWithEmailAndPassword(auth, email, password);
                 this.closeModal();
                 if (emailInput) emailInput.value = '';
@@ -156,6 +154,6 @@ export class Admin {
             });
         });
 
-        return Promise.all(loadPromises);
+        return Promise.allSettled(loadPromises);
     }
 }

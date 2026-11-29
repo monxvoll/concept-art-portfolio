@@ -333,3 +333,8 @@ body.admin-mode .add-artwork-btn {
 }body.admin-mode .admin-resume-upload {
     display: inline-block !important;
 }
+
+body:not(.admin-mode) #admin-logout,
+body:not(.admin-mode) .modal__text-pane .ss-main {
+    display: none;
+}
