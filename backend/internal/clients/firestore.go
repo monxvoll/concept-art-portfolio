@@ -60,10 +60,19 @@ func (f *FirestoreClient) SaveArtwork(ctx context.Context, artwork models.Artwor
 	batch.Create(f.slugRef(artwork.Slug), map[string]string{"id": artwork.ID})
 	batch.Create(f.client.Collection("artworks").Doc(artwork.ID), artwork)
 	_, err := batch.Commit(ctx)
-	if status.Code(err) == codes.AlreadyExists {
-		return models.ErrSlugExists
+	if status.Code(err) != codes.AlreadyExists {
+		return err
 	}
-	return err
+	// A retry of a successful batch can hit its own create preconditions.
+	// Compare the unique upload with the published document before rollback.
+	stored, readErr := f.GetArtworkByID(ctx, artwork.ID)
+	if readErr != nil && status.Code(readErr) != codes.NotFound {
+		return status.Errorf(codes.Unknown, "could not confirm artwork write: %v", readErr)
+	}
+	if readErr == nil && stored.CloudinaryID == artwork.CloudinaryID && stored.Slug == artwork.Slug {
+		return nil
+	}
+	return models.ErrSlugExists
 }
 
 // GetArtworks retrieves all artwork documents from Firestore.

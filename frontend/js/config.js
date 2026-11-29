@@ -1,3 +1,5 @@
+import { defaultApiUrl } from './defaultApiUrl.js';
+
 // Portfolio configuration - edit these values to personalize the site
 export const config = {
     name: "David Ponguta",
@@ -17,7 +19,7 @@ export const config = {
     // Keyboard shortcut: Ctrl + Shift + this key opens the admin modal
     adminShortcut: "ñ",
     // Backend API base URL (configurable for development / production)
-    apiUrl: (typeof window !== "undefined" && (window.APP_CONFIG?.apiUrl || window.ENV?.API_URL)) || (typeof location !== "undefined" && location.port === "5500" ? "http://localhost:8080/api" : "/api"),
+    apiUrl: globalThis.window?.APP_CONFIG?.apiUrl || globalThis.window?.ENV?.API_URL || defaultApiUrl,
     // Firebase Web configuration for Admin Authentication
     firebase: {
         apiKey: "AIzaSyDO8jZQ9cq3uJsRpNkbAIK-_x2owuqfD7w",
