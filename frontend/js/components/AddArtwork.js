@@ -52,6 +52,10 @@ export class AddArtwork {
             }
         });
 
+        document.addEventListener('adminModeDeactivated', () => {
+            if (!this.modal.classList.contains('hidden')) this.close();
+        });
+
         this.closeBtn.addEventListener('click', () => this.close());
         this.overlay.addEventListener('click', () => this.close());
 

@@ -199,6 +199,9 @@ export class Modal {
         });
 
         document.addEventListener('adminModeDeactivated', () => {
+            this.slimSelect?.close();
+            this.flatpickr?.close();
+            if (this.currentProjectGroup.length) this.updateUI('none');
             this.title.contentEditable = false;
             this.description.contentEditable = false;
         });
