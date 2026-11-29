@@ -54,6 +54,11 @@ func (h *ArtworkHandler) CreateArtwork(c *gin.Context) {
 	if !validateArtworkFields(c, &fields) {
 		return
 	}
+	slug := slugify(fields.Title)
+	if slug == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "title must contain a letter or number"})
+		return
+	}
 	file, err := c.FormFile("image")
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "image file is required"})
@@ -74,7 +79,7 @@ func (h *ArtworkHandler) CreateArtwork(c *gin.Context) {
 	artwork := models.Artwork{
 		ID:          id,
 		Title:       fields.Title,
-		Slug:        slugify(fields.Title),
+		Slug:        slug,
 		Description: fields.Description,
 		Category:    fields.Category,
 		Project:     strings.TrimSpace(c.PostForm("project")),
@@ -234,10 +239,6 @@ func validateArtworkFields(c *gin.Context, update *models.ArtworkUpdate) bool {
 		return false
 	}
 
-	if slugify(update.Title) == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "title must contain a letter or number"})
-		return false
-	}
 	if _, err := time.Parse(time.DateOnly, update.ArtworkDate); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "artwork_date must be a valid date in YYYY-MM-DD format"})
 		return false
