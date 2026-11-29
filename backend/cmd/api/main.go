@@ -61,7 +61,7 @@ func main() {
 	// CORS: only the configured frontend origin may call the API
 	r.Use(middleware.CORS(cfg.FrontendOrigin))
 
-	// Serves the entire frontend folder at the root path "/"
+	// Serves the entire frontend folder under "/frontend"
 	r.StaticFS("/frontend", http.Dir("../frontend"))
 
 	// Routes
