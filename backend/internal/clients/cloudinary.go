@@ -2,6 +2,8 @@ package clients
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"github.com/google/uuid"
 	"mime/multipart"
 
@@ -41,14 +43,29 @@ func (c *CloudinaryClient) upload(ctx context.Context, file *multipart.FileHeade
 		return "", "", err
 	}
 
+	if resp.Error.Message != "" {
+		return "", "", errors.New(resp.Error.Message)
+	}
+	if resp.SecureURL == "" || resp.PublicID == "" {
+		return "", "", errors.New("Cloudinary returned incomplete asset metadata")
+	}
 	return resp.SecureURL, resp.PublicID, nil
 }
 
 // DeleteImage deletes an image from Cloudinary using its public ID.
 func (c *CloudinaryClient) DeleteImage(ctx context.Context, publicID string) error {
 
-	_, err := c.cld.Upload.Destroy(ctx, uploader.DestroyParams{
+	resp, err := c.cld.Upload.Destroy(ctx, uploader.DestroyParams{
 		PublicID: publicID,
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	if resp.Error.Message != "" {
+		return errors.New(resp.Error.Message)
+	}
+	if resp.Result != "ok" && resp.Result != "not found" {
+		return fmt.Errorf("unexpected Cloudinary destroy result %q", resp.Result)
+	}
+	return nil
 }

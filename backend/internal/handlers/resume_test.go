@@ -3,6 +3,8 @@ package handlers_test
 import (
 	"bytes"
 	"context"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +18,7 @@ import (
 
 // mockResumeService is a stub for the ResumeServiceInterface
 type mockResumeService struct {
+	getErr    error
 	uploadErr error
 	fileURL   string
 	called    bool
@@ -30,7 +33,7 @@ func (m *mockResumeService) UploadResume(ctx context.Context, file *multipart.Fi
 }
 
 func (m *mockResumeService) GetResumeURL(ctx context.Context) (string, error) {
-	return m.fileURL, nil
+	return m.fileURL, m.getErr
 }
 
 // performResumeUpload sends a multipart request with the given file in the
@@ -144,5 +147,24 @@ func TestResumeHandler_UploadResume_PayloadTooLarge(t *testing.T) {
 	}
 	if mockSvc.called {
 		t.Fatal("service must not be called when resume exceeds size limit")
+	}
+}
+
+func TestResumeHandler_GetResume(t *testing.T) {
+	for _, tc := range []struct {
+		svc  mockResumeService
+		want int
+	}{
+		{mockResumeService{getErr: status.Error(codes.NotFound, "missing")}, 404},
+		{mockResumeService{getErr: status.Error(codes.Unavailable, "offline")}, 500},
+		{mockResumeService{}, 404}, {mockResumeService{fileURL: "https://example.com/cv.pdf"}, 200},
+	} {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest("GET", "/api/resume", nil)
+		handlers.NewResumeHandler(&tc.svc).GetResume(c)
+		if w.Code != tc.want {
+			t.Errorf("got %d, want %d", w.Code, tc.want)
+		}
 	}
 }
