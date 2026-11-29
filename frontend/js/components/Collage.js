@@ -180,17 +180,35 @@ export class Collage {
             window.addEventListener('scroll', this.onScroll, { passive: true });
         }
 
-        // Build each artwork card and distribute into columns (round-robin)
+        const heights = columns.map(() => 0);
         this.artworks.forEach((art, index) => {
             const item = document.createElement('div');
             item.className = 'collage__item';
             item.dataset.id = art.id;
 
             const img = document.createElement('img');
-            img.src = art.image_url;
+            const knownSize = art.width > 0 && art.height > 0;
+            img.width = knownSize ? art.width : 1;
+            img.height = knownSize ? art.height : 1;
+            img.loading = index < columns.length ? 'eager' : 'lazy';
+            if (index < columns.length) img.fetchPriority = 'high';
+
+            // Only transform standard Cloudinary delivery URLs.
+            if (/^https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\//.test(art.image_url)) {
+                const widths = [400, 800, 1200, 1600];
+                if (knownSize && art.width < 1600) {
+                    widths.splice(widths.findIndex(w => w >= art.width));
+                    widths.push(art.width);
+                }
+                const thumbnail = w => art.image_url.replace('/image/upload/', `/image/upload/f_auto,q_auto,c_limit,w_${w}/`);
+                img.sizes = `(max-width: 768px) 100vw, (max-width: 1200px) 50vw, min(33vw, 634px)`;
+                img.srcset = widths.map(w => `${thumbnail(w)} ${w}w`).join(', ');
+                img.src = thumbnail(widths[0]);
+            } else {
+                img.src = art.image_url;
+            }
             img.alt = art.title;
             img.className = 'collage__image';
-            img.loading = 'lazy';
 
             // Fade-in when the image finishes loading
             img.addEventListener('load', () => img.classList.add('loaded'));
@@ -213,7 +231,8 @@ export class Collage {
             item.appendChild(overlay);
             item.appendChild(deleteBtn);
 
-            const colIndex = index % this.currentColumns;
+            const colIndex = heights.indexOf(Math.min(...heights));
+            heights[colIndex] += img.height / img.width;
             columns[colIndex].appendChild(item);
 
             appearObserver.observe(item);

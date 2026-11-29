@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/google/uuid"
+
 	"mime/multipart"
 
 	"github.com/cloudinary/cloudinary-go/v2"
+	"github.com/cloudinary/cloudinary-go/v2/api/admin"
 	"github.com/cloudinary/cloudinary-go/v2/api/uploader"
+	"github.com/google/uuid"
 )
 
 type CloudinaryClient struct {
@@ -25,31 +27,32 @@ func NewCloudinaryClient(url string) (*CloudinaryClient, error) {
 }
 
 // UploadImage uploads a file to Cloudinary and returns its secure URL and public ID.
-func (c *CloudinaryClient) UploadImage(ctx context.Context, file *multipart.FileHeader) (string, string, error) {
+func (c *CloudinaryClient) UploadImage(ctx context.Context, file *multipart.FileHeader) (UploadResult, error) {
 	return c.upload(ctx, file, uploader.UploadParams{Folder: "concept-art-portfolio", ResourceType: "image"})
 }
 func (c *CloudinaryClient) UploadRaw(ctx context.Context, file *multipart.FileHeader) (string, string, error) {
-	return c.upload(ctx, file, uploader.UploadParams{Folder: "concept-art-portfolio", ResourceType: "raw", PublicID: uuid.NewString() + ".pdf"})
+	result, err := c.upload(ctx, file, uploader.UploadParams{Folder: "concept-art-portfolio", ResourceType: "raw", PublicID: uuid.NewString() + ".pdf"})
+	return result.URL, result.PublicID, err
 }
-func (c *CloudinaryClient) upload(ctx context.Context, file *multipart.FileHeader, params uploader.UploadParams) (string, string, error) {
+func (c *CloudinaryClient) upload(ctx context.Context, file *multipart.FileHeader, params uploader.UploadParams) (UploadResult, error) {
 	f, err := file.Open()
 	if err != nil {
-		return "", "", err
+		return UploadResult{}, err
 	}
 	defer f.Close()
 
 	resp, err := c.cld.Upload.Upload(ctx, f, params)
 	if err != nil {
-		return "", "", err
+		return UploadResult{}, err
 	}
 
 	if resp.Error.Message != "" {
-		return "", "", errors.New(resp.Error.Message)
+		return UploadResult{}, errors.New(resp.Error.Message)
 	}
 	if resp.SecureURL == "" || resp.PublicID == "" {
-		return "", "", errors.New("Cloudinary returned incomplete asset metadata")
+		return UploadResult{}, errors.New("Cloudinary returned incomplete asset metadata")
 	}
-	return resp.SecureURL, resp.PublicID, nil
+	return UploadResult{URL: resp.SecureURL, PublicID: resp.PublicID, Width: resp.Width, Height: resp.Height}, nil
 }
 
 // DeleteImage deletes an image from Cloudinary using its public ID.
@@ -75,4 +78,18 @@ func (c *CloudinaryClient) destroy(ctx context.Context, publicID, resourceType s
 		return fmt.Errorf("unexpected Cloudinary destroy result %q", resp.Result)
 	}
 	return nil
+}
+
+func (c *CloudinaryClient) ImageDimensions(ctx context.Context, publicID string) (int, int, error) {
+	asset, err := c.cld.Admin.Asset(ctx, admin.AssetParams{AssetType: "image", DeliveryType: "upload", PublicID: publicID})
+	if err != nil {
+		return 0, 0, err
+	}
+	if asset.Error.Message != "" {
+		return 0, 0, errors.New(asset.Error.Message)
+	}
+	if asset.Width <= 0 || asset.Height <= 0 {
+		return 0, 0, errors.New("missing Cloudinary image dimensions")
+	}
+	return asset.Width, asset.Height, nil
 }
