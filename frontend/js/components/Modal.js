@@ -1,3 +1,4 @@
+import { syncScrollLock } from './modalScroll.js';
 // Artwork detail modal with project-based navigation, sharing, and admin editing
 import { config } from '../config.js';
 
@@ -30,6 +31,8 @@ export class Modal {
         this.title = this.modal.querySelector('#modal-title');
         this.category = this.modal.querySelector('#modal-category');
         this.categorySelect = this.modal.querySelector('#modal-category-select');
+        this.project = this.modal.querySelector('#modal-project');
+        this.projectInput = this.modal.querySelector('#modal-project-input');
         this.description = this.modal.querySelector('#modal-description');
         this.date = this.modal.querySelector('#modal-date');
         this.datePicker = this.modal.querySelector('#modal-date-picker');
@@ -59,7 +62,7 @@ export class Modal {
 
             if (navigator.share) {
                 this.shareBtn.classList.add('success');
-                this.shareText.innerHTML = '&nbsp;:&nbsp&nbsp&nbsp&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;)';
+                this.shareText.textContent = 'Sharing…';
                 this.shareText.classList.remove('hidden');
 
                 navigator.share({
@@ -74,7 +77,7 @@ export class Modal {
                     this.shareText.classList.add('hidden');
                     console.error('Share cancelled or failed: ', err);
                 });
-            } else {
+            } else if (navigator.clipboard?.writeText) {
                 navigator.clipboard.writeText(window.location.href).then(() => {
                     this.shareBtn.classList.add('success');
                     this.shareText.textContent = 'Copied!';
@@ -84,8 +87,10 @@ export class Modal {
                         this.shareText.classList.add('hidden');
                     }, 1000);
                 }).catch(err => {
-                    console.error('Failed to copy link: ', err);
+                    window.prompt('Copy the artwork link', window.location.href);
                 });
+            } else {
+                window.prompt('Copy the artwork link', window.location.href);
             }
         });
 
@@ -105,19 +110,9 @@ export class Modal {
             if (e.target === this.fullscreenView) this.closeFullscreen();
         });
 
-        // Keyboard navigation: Escape closes, arrows navigate project group
+        // Keyboard navigation: arrows navigate the project group
         document.addEventListener('keydown', (e) => {
             if (this.modal.classList.contains('hidden')) return;
-
-            if (e.key === 'Escape') {
-                if (!this.fullscreenView.classList.contains('hidden')) {
-                    this.closeFullscreen();
-                    return;
-                }
-                if (!this.modal.classList.contains('hidden')) {
-                    this.close();
-                }
-            }
 
             if (!this.modal.classList.contains('hidden') && this.fullscreenView.classList.contains('hidden')) {
                 // Don't capture arrows when the user is editing text fields
@@ -131,8 +126,8 @@ export class Modal {
         // Enforce character limits on contenteditable title and description
         const enforceLimit = (element, maxLimit) => {
             element.addEventListener('keydown', (e) => {
-                const allowedKeys = ['Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Tab'];
-                if (allowedKeys.includes(e.key) || e.ctrlKey || e.metaKey) return;
+                const insertsText = e.key.length === 1 || e.key === 'Enter';
+                if (!insertsText || e.ctrlKey || e.metaKey) return;
 
                 if (element.innerText.length >= maxLimit) {
                     e.preventDefault();
@@ -161,7 +156,7 @@ export class Modal {
             });
         };
 
-        enforceLimit(this.title, 100);
+        enforceLimit(this.title, 150);
         enforceLimit(this.description, 2000);
 
         // Admin mode: make title/description editable and initialize third-party widgets
@@ -199,6 +194,9 @@ export class Modal {
         });
 
         document.addEventListener('adminModeDeactivated', () => {
+            this.slimSelect?.close();
+            this.flatpickr?.close();
+            if (this.currentProjectGroup.length) this.updateUI('none');
             this.title.contentEditable = false;
             this.description.contentEditable = false;
         });
@@ -224,11 +222,18 @@ export class Modal {
                 hasError = true;
             }
 
+            if (!this.categorySelect.value || !this.datePicker.value) {
+                alert('Choose a category and an artwork date before saving.');
+                const categoryField = this.textPane.querySelector('.ss-main') || this.categorySelect;
+                (this.categorySelect.value ? this.datePicker : categoryField).focus();
+                return;
+            }
             if (hasError) return;
 
             const currentArt = this.currentProjectGroup[this.currentIndex];
             const payload = {
                 title: titleText,
+                project: this.projectInput.value.trim(),
                 description: descText,
                 category: this.categorySelect ? this.categorySelect.value : this.category.innerText,
                 artwork_date: this.datePicker.value,
@@ -256,7 +261,7 @@ export class Modal {
                     this.saveBtn.textContent = originalText;
                     this.saveBtn.classList.remove('success');
                     this.saveBtn.disabled = false;
-                    if (!this.modal.classList.contains('hidden')) this.close();
+                    if (this.currentProjectGroup[this.currentIndex] === currentArt && !this.modal.classList.contains('hidden')) this.close();
                 }, 600);
             } catch (e) {
                 // Keep the modal open so the admin doesn't lose the edits
@@ -289,8 +294,10 @@ export class Modal {
      * @param {boolean} pushHistory - Whether to push a new browser history entry
      */
     open(artwork, pushHistory = true) {
-        if (artwork.project) {
-            this.currentProjectGroup = this.artworks.filter(a => a.project === artwork.project);
+        clearTimeout(this.closeTimer);
+        const projectKey = artwork.project?.trim().toLowerCase();
+        if (projectKey) {
+            this.currentProjectGroup = this.artworks.filter(a => a.project?.trim().toLowerCase() === projectKey);
             this.currentIndex = this.currentProjectGroup.findIndex(a => a.id === artwork.id);
         } else {
             this.currentProjectGroup = [artwork];
@@ -318,6 +325,10 @@ export class Modal {
 
         this.image.src = currentArt.image_url;
         this.image.alt = currentArt.title;
+        const project = currentArt.project?.trim() || '';
+        this.project.hidden = !project;
+        this.project.textContent = project && `Project: ${project}`;
+        this.projectInput.value = project;
         this.title.innerText = currentArt.title;
         this.category.innerText = currentArt.category;
         if (this.categorySelect) {
@@ -389,6 +400,8 @@ export class Modal {
     }
 
     close(pushHistory = true) {
+        clearTimeout(this.closeTimer);
+        if (!this.fullscreenView.classList.contains('hidden')) this.closeFullscreen();
         if (this.slimSelect) this.slimSelect.close();
         if (this.flatpickr) this.flatpickr.close();
 
@@ -404,9 +417,8 @@ export class Modal {
         }
 
         const cleanup = () => {
-            document.body.classList.remove('modal-open');
-
             this.modal.classList.add('hidden');
+            syncScrollLock();
             this.image.src = '';
             this.currentProjectGroup = [];
             this.currentIndex = 0;
@@ -425,19 +437,21 @@ export class Modal {
             cleanup();
         } else {
             this.modal.classList.add('hidden');
-            setTimeout(cleanup, 250);
+            this.closeTimer = setTimeout(cleanup, 250);
         }
     }
 
     openFullscreen() {
+        clearTimeout(this.fullscreenTimer);
         this.fullscreenImage.src = this.image.src;
         this.fullscreenImage.alt = this.image.alt;
         this.fullscreenView.classList.remove('hidden');
     }
 
     closeFullscreen() {
+        clearTimeout(this.fullscreenTimer);
         this.fullscreenView.classList.add('hidden');
-        setTimeout(() => {
+        this.fullscreenTimer = setTimeout(() => {
             this.fullscreenImage.src = '';
         }, 300);
     }

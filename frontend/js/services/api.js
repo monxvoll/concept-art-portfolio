@@ -1,63 +1,60 @@
 import { config } from '../config.js';
 
-const API_URL = (config.apiUrl || "http://localhost:8080/api").replace(/\/+$/, '');
+const API_URL = config.apiUrl.replace(/\/+$/, '');
 
-export async function fetchArtworks() {
-    const res = await fetch(`${API_URL}/artworks`);
-    if (!res.ok) throw new Error('Failed to fetch artworks');
-    return res.json();
+async function readResponse(response, fallback) {
+    if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        throw new Error(body?.error || `${fallback} (HTTP ${response.status})`);
+    }
+    return response.json();
 }
 
-export async function createArtwork(formData, token) {
-    const res = await fetch(`${API_URL}/artworks`, {
-        method: 'POST',
-        headers: {
-            'Authorization': `Bearer ${token}`
-        },
-        body: formData
-    });
-    if (!res.ok) throw new Error('Failed to create artwork');
-    return res.json();
+async function request(path, options, fallback) {
+    return readResponse(await fetch(API_URL + path, options), fallback);
 }
 
-export async function updateArtwork(id, data, token) {
-    const res = await fetch(`${API_URL}/artworks/${id}`, {
+async function authenticatedRequest(user, path, options, fallback) {
+    if (!user) throw new Error('Your session has ended. Sign in again.');
+    const send = async forceRefresh => {
+        const token = await user.getIdToken(forceRefresh);
+        return fetch(API_URL + path, {
+            ...options,
+            headers: { ...options.headers, Authorization: `Bearer ${token}` }
+        });
+    };
+    let response = await send(false);
+    if (response.status === 401) {
+        response = await send(true);
+        if (response.status === 401) throw new Error('Your session has expired. Sign out and sign in again.');
+    }
+    return readResponse(response, fallback);
+}
+
+export function fetchArtworks() {
+    return request('/artworks', {}, 'Failed to fetch artworks');
+}
+
+export function createArtwork(formData, user) {
+    return authenticatedRequest(user, '/artworks', { method: 'POST', body: formData }, 'Failed to create artwork');
+}
+
+export function updateArtwork(id, data, user) {
+    return authenticatedRequest(user, `/artworks/${id}`, {
         method: 'PUT',
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data)
-    });
-    if (!res.ok) throw new Error('Failed to update artwork');
-    return res.json();
+    }, 'Failed to update artwork');
 }
 
-export async function deleteArtwork(id, token) {
-    const res = await fetch(`${API_URL}/artworks/${id}`, {
-        method: 'DELETE',
-        headers: {
-            'Authorization': `Bearer ${token}`
-        }
-    });
-    if (!res.ok) throw new Error('Failed to delete artwork');
-    return res.json();
+export function deleteArtwork(id, user) {
+    return authenticatedRequest(user, `/artworks/${id}`, { method: 'DELETE' }, 'Failed to delete artwork');
 }
 
-export async function fetchResumeURL() {
-    const res = await fetch(`${API_URL}/resume`);
-    if (!res.ok) throw new Error('Failed to fetch resume URL');
-    return res.json();
+export function fetchResumeURL() {
+    return request('/resume', {}, 'Failed to fetch resume URL');
 }
 
-export async function uploadResume(formData, token) {
-    const res = await fetch(`${API_URL}/resume`, {
-        method: 'POST',
-        headers: {
-            'Authorization': `Bearer ${token}`
-        },
-        body: formData
-    });
-    if (!res.ok) throw new Error('Failed to upload resume');
-    return res.json();
+export function uploadResume(formData, user) {
+    return authenticatedRequest(user, '/resume', { method: 'POST', body: formData }, 'Failed to upload resume');
 }

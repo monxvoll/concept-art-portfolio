@@ -125,12 +125,16 @@ func (f *FirestoreClient) DeleteArtwork(ctx context.Context, id string) error {
 // UpdateArtwork overwrites only the editable fields of an artwork document.
 // Firestore returns a NotFound error if the document does not exist.
 func (f *FirestoreClient) UpdateArtwork(ctx context.Context, id string, update models.ArtworkUpdate) error {
-	_, err := f.client.Collection("artworks").Doc(id).Update(ctx, []firestore.Update{
+	fields := []firestore.Update{
 		{Path: "title", Value: update.Title},
 		{Path: "description", Value: update.Description},
 		{Path: "category", Value: update.Category},
 		{Path: "artwork_date", Value: update.ArtworkDate},
-	})
+	}
+	if update.Project != nil {
+		fields = append(fields, firestore.Update{Path: "project", Value: *update.Project})
+	}
+	_, err := f.client.Collection("artworks").Doc(id).Update(ctx, fields)
 	return err
 }
 

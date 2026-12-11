@@ -31,9 +31,9 @@ graph TD
     API -- "Read / Write JSON" --> DB
 ```
 
-- **Frontend**: Vanilla JavaScript without frameworks or libraries with 2 modules, Admin panel and Gallery.
+- **Frontend**: Native JavaScript modules for the gallery and admin panel, with Firebase authentication and optional editing widgets.
 - **Backend**: API REST with Gin framework in Go as the orchestrator of services.
 - **Firebase**:
     - **Auth**: For authentication and authorization.
     - **Firestore**: For data storage (JSON documents).
-- **Storage**: Cloudinary for image storage and delivery.
+- **Storage**: Cloudinary for artwork image and résumé PDF storage and delivery.
