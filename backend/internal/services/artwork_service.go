@@ -1,6 +1,7 @@
 package services
 
 import (
+	"context"
 	"log/slog"
 	"mime/multipart"
 
@@ -20,12 +21,19 @@ func NewArtworkService(storage clients.StorageClient, db clients.DatabaseClient)
 	}
 }
 
-func (s *ArtworkService) CreateArtwork(artwork models.Artwork, file *multipart.FileHeader) error {
+func (s *ArtworkService) CreateArtwork(ctx context.Context, artwork models.Artwork, file *multipart.FileHeader) (models.Artwork, error) {
+	exists, err := s.db.ArtworkSlugExists(ctx, artwork.Slug)
+	if err != nil {
+		return models.Artwork{}, err
+	}
+	if exists {
+		return models.Artwork{}, models.ErrSlugExists
+	}
 	// Upload image to Storage
-	url, publicID, err := s.storage.UploadImage(file)
+	url, publicID, err := s.storage.UploadImage(ctx, file)
 	if err != nil {
 		slog.Error("failed to upload image", "error", err)
-		return err
+		return models.Artwork{}, err
 	}
 
 	// Update artwork model with storage details
@@ -33,43 +41,36 @@ func (s *ArtworkService) CreateArtwork(artwork models.Artwork, file *multipart.F
 	artwork.CloudinaryID = publicID
 
 	// Save artwork to Database
-	err = s.db.SaveArtwork(artwork)
+	err = s.db.SaveArtwork(ctx, artwork)
 	if err != nil {
-		slog.Error("failed to save artwork to database, initiating rollback", "error", err)
-		// Rollback: delete the uploaded image
-		rollbackErr := s.storage.DeleteImage(publicID)
-		if rollbackErr != nil {
-			// If rollback fails, we have an orphaned image. Log critically.
-			slog.Error("CRITICAL: failed to rollback image deletion after db save failure",
-				"error", rollbackErr,
-				"publicID", publicID,
-			)
-		}
-		return err
+		rollbackUpload(ctx, publicID, err, s.storage.DeleteImage)
+		return models.Artwork{}, err
 	}
 
-	return nil
+	return artwork, nil
 }
 
-func (s *ArtworkService) GetArtworks() ([]models.Artwork, error) {
-	return s.db.GetArtworks()
+func (s *ArtworkService) GetArtworks(ctx context.Context) ([]models.Artwork, error) {
+	return s.db.GetArtworks(ctx)
 }
 
-func (s *ArtworkService) DeleteArtwork(id string) error {
-	artwork, err := s.db.GetArtworkByID(id)
+func (s *ArtworkService) DeleteArtwork(ctx context.Context, id string) error {
+	artwork, err := s.db.GetArtworkByID(ctx, id)
 	if err != nil {
 		slog.Error("failed to get artwork from database", "error", err)
 		return err
 	}
 
-	err = s.db.DeleteArtwork(id)
+	err = s.db.DeleteArtwork(ctx, id)
 	if err != nil {
 		slog.Error("failed to delete artwork from database", "error", err)
 		return err
 	}
 
 	if artwork.CloudinaryID != "" {
-		storageErr := s.storage.DeleteImage(artwork.CloudinaryID)
+		cleanup, cancel := cleanupContext(ctx)
+		defer cancel()
+		storageErr := s.storage.DeleteImage(cleanup, artwork.CloudinaryID)
 		if storageErr != nil {
 			slog.Error("CRITICAL: failed to delete image from storage", "error", storageErr, "publicID", artwork.CloudinaryID)
 		}
@@ -79,14 +80,14 @@ func (s *ArtworkService) DeleteArtwork(id string) error {
 
 // UpdateArtwork overwrites the editable fields of an existing artwork and
 // returns the resulting artwork. Image, slug and identifiers are preserved.
-func (s *ArtworkService) UpdateArtwork(id string, update models.ArtworkUpdate) (models.Artwork, error) {
-	artwork, err := s.db.GetArtworkByID(id)
+func (s *ArtworkService) UpdateArtwork(ctx context.Context, id string, update models.ArtworkUpdate) (models.Artwork, error) {
+	artwork, err := s.db.GetArtworkByID(ctx, id)
 	if err != nil {
 		slog.Error("failed to get artwork from database", "error", err)
 		return models.Artwork{}, err
 	}
 
-	if err := s.db.UpdateArtwork(id, update); err != nil {
+	if err := s.db.UpdateArtwork(ctx, id, update); err != nil {
 		slog.Error("failed to update artwork in database", "error", err)
 		return models.Artwork{}, err
 	}
