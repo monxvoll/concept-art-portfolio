@@ -30,20 +30,22 @@ func (s *ArtworkService) CreateArtwork(ctx context.Context, artwork models.Artwo
 		return models.Artwork{}, models.ErrSlugExists
 	}
 	// Upload image to Storage
-	url, publicID, err := s.storage.UploadImage(ctx, file)
+	upload, err := s.storage.UploadImage(ctx, file)
 	if err != nil {
 		slog.Error("failed to upload image", "error", err)
 		return models.Artwork{}, err
 	}
 
 	// Update artwork model with storage details
-	artwork.ImageURL = url
-	artwork.CloudinaryID = publicID
+	artwork.ImageURL = upload.URL
+	artwork.CloudinaryID = upload.PublicID
+	artwork.Width = upload.Width
+	artwork.Height = upload.Height
 
 	// Save artwork to Database
 	err = s.db.SaveArtwork(ctx, artwork)
 	if err != nil {
-		rollbackUpload(ctx, publicID, err, s.storage.DeleteImage)
+		rollbackUpload(ctx, upload.PublicID, err, s.storage.DeleteImage)
 		return models.Artwork{}, err
 	}
 

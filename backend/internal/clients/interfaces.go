@@ -7,8 +7,13 @@ import (
 	"backend/internal/models"
 )
 
+type UploadResult struct {
+	URL, PublicID string
+	Width, Height int
+}
+
 type StorageClient interface {
-	UploadImage(ctx context.Context, file *multipart.FileHeader) (url string, publicID string, err error)
+	UploadImage(ctx context.Context, file *multipart.FileHeader) (UploadResult, error)
 	DeleteImage(ctx context.Context, publicID string) error
 }
 

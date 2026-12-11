@@ -177,3 +177,10 @@ func (f *FirestoreClient) GetResumeURL(ctx context.Context) (string, error) {
 }
 
 func (f *FirestoreClient) Close() error { return f.client.Close() }
+
+func (f *FirestoreClient) UpdateDimensions(ctx context.Context, id string, width, height int) error {
+	_, err := f.client.Collection("artworks").Doc(id).Update(ctx, []firestore.Update{
+		{Path: "width", Value: width}, {Path: "height", Value: height},
+	})
+	return err
+}

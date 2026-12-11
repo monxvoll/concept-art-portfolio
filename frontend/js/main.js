@@ -53,11 +53,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
     initConfig();
 
+    let galleryLoadFailed = false;
     try {
         artworks = await fetchArtworks();
     } catch (e) {
         console.error("Failed to fetch artworks:", e);
-        // Fallback to empty array if backend is down
+        galleryLoadFailed = true;
         artworks = [];
     }
 
@@ -117,7 +118,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const collage = new Collage(collageContainer, artworks, (artwork) => {
         modal.open(artwork);
-    });
+    }, galleryLoadFailed);
 
     collage.render();
 
@@ -132,9 +133,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     const resumeUploadFile = document.getElementById('resume-upload-file');
     const resumeUploadBtn = document.getElementById('resume-upload-btn');
 
+    const showResumeLink = url => {
+        if (url) {
+            resumeDownloadBtn.href = url;
+            resumeDownloadBtn.hidden = false;
+        }
+    };
+
     // Load initial resume URL
     fetchResumeURL().then(data => {
-        if (data.url) resumeDownloadBtn.href = data.url;
+        showResumeLink(data.url);
     }).catch(e => console.error("Failed to load resume URL", e));
 
     if (resumeUploadBtn && resumeUploadFile) {
@@ -158,7 +166,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 
                 const data = await uploadResume(formData, token);
                 if (data.url) {
-                    resumeDownloadBtn.href = data.url;
+                    showResumeLink(data.url);
                     alert("Resume updated!");
                 }
             } catch (err) {
