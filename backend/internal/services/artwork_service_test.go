@@ -1,9 +1,13 @@
 package services_test
 
 import (
+	"context"
 	"errors"
 	"mime/multipart"
 	"testing"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"backend/internal/clients"
 	"backend/internal/models"
@@ -21,11 +25,11 @@ type mockStorageClient struct {
 	deletedIDs []string
 }
 
-func (m *mockStorageClient) UploadImage(file *multipart.FileHeader) (string, string, error) {
-	return m.uploadURL, m.uploadID, m.uploadErr
+func (m *mockStorageClient) UploadImage(ctx context.Context, file *multipart.FileHeader) (clients.UploadResult, error) {
+	return clients.UploadResult{URL: m.uploadURL, PublicID: m.uploadID, Width: 320, Height: 240}, m.uploadErr
 }
 
-func (m *mockStorageClient) DeleteImage(publicID string) error {
+func (m *mockStorageClient) DeleteImage(ctx context.Context, publicID string) error {
 	m.deletedIDs = append(m.deletedIDs, publicID)
 	return m.deleteErr
 }
@@ -45,16 +49,16 @@ type mockDatabaseClient struct {
 	updates    []models.ArtworkUpdate
 }
 
-func (m *mockDatabaseClient) SaveArtwork(artwork models.Artwork) error {
+func (m *mockDatabaseClient) SaveArtwork(ctx context.Context, artwork models.Artwork) error {
 	m.saved = append(m.saved, artwork)
 	return m.saveErr
 }
 
-func (m *mockDatabaseClient) GetArtworks() ([]models.Artwork, error) {
+func (m *mockDatabaseClient) GetArtworks(ctx context.Context) ([]models.Artwork, error) {
 	return m.artworks, m.getErr
 }
 
-func (m *mockDatabaseClient) GetArtworkByID(id string) (models.Artwork, error) {
+func (m *mockDatabaseClient) GetArtworkByID(ctx context.Context, id string) (models.Artwork, error) {
 	if m.getErr != nil {
 		return models.Artwork{}, m.getErr
 	}
@@ -71,12 +75,12 @@ func (m *mockDatabaseClient) GetArtworkByID(id string) (models.Artwork, error) {
 	return models.Artwork{}, errors.New("not found")
 }
 
-func (m *mockDatabaseClient) DeleteArtwork(id string) error {
+func (m *mockDatabaseClient) DeleteArtwork(ctx context.Context, id string) error {
 	m.deletedIDs = append(m.deletedIDs, id)
 	return m.deleteErr
 }
 
-func (m *mockDatabaseClient) UpdateArtwork(id string, update models.ArtworkUpdate) error {
+func (m *mockDatabaseClient) UpdateArtwork(ctx context.Context, id string, update models.ArtworkUpdate) error {
 	m.updatedIDs = append(m.updatedIDs, id)
 	m.updates = append(m.updates, update)
 	return m.updateErr
@@ -91,7 +95,7 @@ func TestArtworkService_UpdateArtwork_Success(t *testing.T) {
 	svc := services.NewArtworkService(&mockStorageClient{}, db)
 
 	update := models.ArtworkUpdate{Title: "New", Description: "Desc", Category: "Environment", ArtworkDate: "2026-01-02"}
-	got, err := svc.UpdateArtwork("123", update)
+	got, err := svc.UpdateArtwork(t.Context(), "123", update)
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
@@ -113,7 +117,7 @@ func TestArtworkService_UpdateArtwork_NotFound(t *testing.T) {
 	db := &mockDatabaseClient{getErr: errors.New("not found")}
 	svc := services.NewArtworkService(&mockStorageClient{}, db)
 
-	_, err := svc.UpdateArtwork("missing", models.ArtworkUpdate{Title: "New"})
+	_, err := svc.UpdateArtwork(t.Context(), "missing", models.ArtworkUpdate{Title: "New"})
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -129,7 +133,7 @@ func TestArtworkService_UpdateArtwork_DBFailure(t *testing.T) {
 	}
 	svc := services.NewArtworkService(&mockStorageClient{}, db)
 
-	_, err := svc.UpdateArtwork("123", models.ArtworkUpdate{Title: "New"})
+	_, err := svc.UpdateArtwork(t.Context(), "123", models.ArtworkUpdate{Title: "New"})
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -140,14 +144,14 @@ func TestArtworkService_CreateArtwork_Success(t *testing.T) {
 	db := &mockDatabaseClient{}
 	svc := services.NewArtworkService(storage, db)
 
-	err := svc.CreateArtwork(models.Artwork{ID: "123"}, &multipart.FileHeader{})
+	_, err := svc.CreateArtwork(t.Context(), models.Artwork{ID: "123"}, &multipart.FileHeader{})
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
 	if len(db.saved) == 0 {
 		t.Fatal("expected artwork to be saved to db")
 	}
-	if db.saved[0].CloudinaryID != "pid" || db.saved[0].ImageURL != "url" {
+	if db.saved[0].CloudinaryID != "pid" || db.saved[0].ImageURL != "url" || db.saved[0].Width != 320 || db.saved[0].Height != 240 {
 		t.Errorf("expected storage details to be set on artwork")
 	}
 }
@@ -157,7 +161,7 @@ func TestArtworkService_CreateArtwork_StorageFailure(t *testing.T) {
 	db := &mockDatabaseClient{}
 	svc := services.NewArtworkService(storage, db)
 
-	err := svc.CreateArtwork(models.Artwork{ID: "123"}, &multipart.FileHeader{})
+	_, err := svc.CreateArtwork(t.Context(), models.Artwork{ID: "123"}, &multipart.FileHeader{})
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -168,10 +172,10 @@ func TestArtworkService_CreateArtwork_StorageFailure(t *testing.T) {
 
 func TestArtworkService_CreateArtwork_DBFailureRollback(t *testing.T) {
 	storage := &mockStorageClient{uploadURL: "url", uploadID: "pid"}
-	db := &mockDatabaseClient{saveErr: errors.New("db save failed")}
+	db := &mockDatabaseClient{saveErr: status.Error(codes.PermissionDenied, "db save rejected")}
 	svc := services.NewArtworkService(storage, db)
 
-	err := svc.CreateArtwork(models.Artwork{ID: "123"}, &multipart.FileHeader{})
+	_, err := svc.CreateArtwork(t.Context(), models.Artwork{ID: "123"}, &multipart.FileHeader{})
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -189,7 +193,7 @@ func TestArtworkService_GetArtworks_Success(t *testing.T) {
 	}
 	svc := services.NewArtworkService(nil, db)
 
-	artworks, err := svc.GetArtworks()
+	artworks, err := svc.GetArtworks(t.Context())
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
@@ -207,7 +211,7 @@ func TestArtworkService_DeleteArtwork_Success(t *testing.T) {
 	}
 	svc := services.NewArtworkService(storage, db)
 
-	err := svc.DeleteArtwork("123")
+	err := svc.DeleteArtwork(t.Context(), "123")
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
@@ -222,7 +226,7 @@ func TestArtworkService_DeleteArtwork_NotFound(t *testing.T) {
 	db := &mockDatabaseClient{getErr: errors.New("not found")}
 	svc := services.NewArtworkService(storage, db)
 
-	err := svc.DeleteArtwork("invalid")
+	err := svc.DeleteArtwork(t.Context(), "invalid")
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -238,7 +242,7 @@ func TestArtworkService_DeleteArtwork_StorageFails_DBStillDeleted(t *testing.T) 
 
 	svc := services.NewArtworkService(storage, db)
 
-	err := svc.DeleteArtwork("123")
+	err := svc.DeleteArtwork(t.Context(), "123")
 
 	if err != nil {
 		t.Fatalf("no error expected, got: %v", err)
@@ -246,5 +250,41 @@ func TestArtworkService_DeleteArtwork_StorageFails_DBStillDeleted(t *testing.T) 
 
 	if len(db.deletedIDs) == 0 || db.deletedIDs[0] != "123" {
 		t.Fatalf("se esperaba que la DB borrara '123', pero la libreta tiene: %v", db.deletedIDs)
+	}
+}
+
+func (m *mockDatabaseClient) ArtworkSlugExists(ctx context.Context, slug string) (bool, error) {
+	for _, art := range m.saved {
+		if art.Slug == slug {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+func TestCreateArtwork_DuplicateSlugSkipsUpload(t *testing.T) {
+	svc := services.NewArtworkService(nil, &mockDatabaseClient{saved: []models.Artwork{{Slug: "cafe"}}})
+	_, err := svc.CreateArtwork(t.Context(), models.Artwork{Slug: "cafe"}, nil)
+	if !errors.Is(err, models.ErrSlugExists) {
+		t.Fatalf("expected slug conflict, got %v", err)
+	}
+}
+
+func TestUpdateArtwork_ClearProject(t *testing.T) {
+	db := &mockDatabaseClient{artworks: []models.Artwork{{ID: "123", Project: "old"}}}
+	svc := services.NewArtworkService(nil, db)
+	empty := ""
+	updated, err := svc.UpdateArtwork(t.Context(), "123", models.ArtworkUpdate{Project: &empty})
+	if err != nil || updated.Project != "" || db.updates[0].Project == nil {
+		t.Fatalf("project was not cleared: %+v, %v", updated, err)
+	}
+}
+
+func TestCreateArtwork_UncertainCommitKeepsImage(t *testing.T) {
+	storage := &mockStorageClient{uploadID: "art", uploadURL: "https://example.test/art"}
+	db := &mockDatabaseClient{saveErr: context.Canceled}
+	svc := services.NewArtworkService(storage, db)
+	_, err := svc.CreateArtwork(t.Context(), models.Artwork{Slug: "art"}, &multipart.FileHeader{})
+	if !errors.Is(err, context.Canceled) || len(storage.deletedIDs) != 0 {
+		t.Fatalf("err=%v deleted=%v", err, storage.deletedIDs)
 	}
 }

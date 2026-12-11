@@ -2,6 +2,7 @@ package handlers_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -72,21 +73,22 @@ type mockArtworkService struct {
 	created      models.Artwork
 }
 
-func (m *mockArtworkService) CreateArtwork(artwork models.Artwork, file *multipart.FileHeader) error {
+func (m *mockArtworkService) CreateArtwork(ctx context.Context, artwork models.Artwork, file *multipart.FileHeader) (models.Artwork, error) {
 	m.createCalled = true
 	m.created = artwork
-	return m.createErr
+	artwork.ImageURL = "https://example.com/uploaded.jpg"
+	return artwork, m.createErr
 }
 
-func (m *mockArtworkService) GetArtworks() ([]models.Artwork, error) {
+func (m *mockArtworkService) GetArtworks(ctx context.Context) ([]models.Artwork, error) {
 	return nil, nil
 }
 
-func (m *mockArtworkService) DeleteArtwork(id string) error {
+func (m *mockArtworkService) DeleteArtwork(ctx context.Context, id string) error {
 	return m.deleteErr
 }
 
-func (m *mockArtworkService) UpdateArtwork(id string, update models.ArtworkUpdate) (models.Artwork, error) {
+func (m *mockArtworkService) UpdateArtwork(ctx context.Context, id string, update models.ArtworkUpdate) (models.Artwork, error) {
 	m.updateCalled = true
 	m.updatedID = id
 	m.updateInput = update
@@ -234,7 +236,7 @@ func performCreateArtwork(t *testing.T, svc *mockArtworkService, fields map[stri
 
 func TestArtworkHandler_CreateArtwork_GeneratesUniqueSlug(t *testing.T) {
 	mockSvc := &mockArtworkService{}
-	w := performCreateArtwork(t, mockSvc, map[string]string{"title": "  Café Noir: Concept #2!  "}, "test.jpg", validJPEGBytes)
+	w := performCreateArtwork(t, mockSvc, validCreateFields("  Café Noir: Concept #2!  "), "test.jpg", validJPEGBytes)
 
 	if w.Code != http.StatusCreated {
 		t.Fatalf("expected 201 Created, got %d (body: %s)", w.Code, w.Body.String())
@@ -242,7 +244,7 @@ func TestArtworkHandler_CreateArtwork_GeneratesUniqueSlug(t *testing.T) {
 	if len(mockSvc.created.ID) < 8 {
 		t.Fatalf("expected a generated ID, got %q", mockSvc.created.ID)
 	}
-	want := "cafe-noir-concept-2-" + mockSvc.created.ID[:8]
+	want := "cafe-noir-concept-2"
 	if mockSvc.created.Slug != want {
 		t.Fatalf("expected slug %q, got %q", want, mockSvc.created.Slug)
 	}
@@ -262,7 +264,7 @@ func TestArtworkHandler_CreateArtwork_MissingTitle(t *testing.T) {
 
 func TestArtworkHandler_CreateArtwork_MissingFile(t *testing.T) {
 	mockSvc := &mockArtworkService{}
-	w := performCreateArtwork(t, mockSvc, map[string]string{"title": "Test Title"}, "", nil)
+	w := performCreateArtwork(t, mockSvc, validCreateFields("Test Title"), "", nil)
 
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 Bad Request, got %d", w.Code)
@@ -286,10 +288,14 @@ func TestArtworkHandler_CreateArtwork_Success(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			mockSvc := &mockArtworkService{}
-			w := performCreateArtwork(t, mockSvc, map[string]string{"title": "Test Title"}, tc.filename, tc.content)
+			w := performCreateArtwork(t, mockSvc, validCreateFields("Test Title"), tc.filename, tc.content)
 
 			if w.Code != http.StatusCreated {
 				t.Fatalf("expected 201 Created, got %d (body: %s)", w.Code, w.Body.String())
+			}
+			var created models.Artwork
+			if err := json.Unmarshal(w.Body.Bytes(), &created); err != nil || created.ImageURL == "" {
+				t.Fatalf("missing uploaded image: %s", w.Body.String())
 			}
 			if !mockSvc.createCalled {
 				t.Fatal("expected service to be called for valid image")
@@ -312,7 +318,7 @@ func TestArtworkHandler_CreateArtwork_RejectsNonImage(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			mockSvc := &mockArtworkService{}
-			w := performCreateArtwork(t, mockSvc, map[string]string{"title": "Test Title"}, tc.filename, tc.content)
+			w := performCreateArtwork(t, mockSvc, validCreateFields("Test Title"), tc.filename, tc.content)
 
 			if w.Code != http.StatusBadRequest {
 				t.Fatalf("expected 400 Bad Request, got %d (body: %s)", w.Code, w.Body.String())
@@ -431,5 +437,46 @@ func TestArtworkHandler_DeleteArtwork_NotFound(t *testing.T) {
 
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("expected 404 Not Found, got %d", w.Code)
+	}
+}
+
+func TestCreateArtwork_RejectsWhitespaceTitle(t *testing.T) {
+	svc := &mockArtworkService{}
+	w := performCreateArtwork(t, svc, map[string]string{"title": "   ", "category": "Concept", "description": "Work", "artwork_date": "2026-05-10"}, "art.jpg", validJPEGBytes)
+	if w.Code != http.StatusBadRequest || svc.createCalled {
+		t.Fatalf("got %d for blank title", w.Code)
+	}
+}
+
+func validCreateFields(title string) map[string]string {
+	return map[string]string{"title": title, "description": "Work", "category": "Concept", "artwork_date": "2026-01-02"}
+}
+func TestCreateArtwork_RejectsInvalidMetadata(t *testing.T) {
+	for key, value := range map[string]string{"title": "!!!", "description": " ", "category": "", "artwork_date": "2025-02-29"} {
+		t.Run(key, func(t *testing.T) {
+			fields := validCreateFields("Test")
+			fields[key] = value
+			svc := &mockArtworkService{}
+			w := performCreateArtwork(t, svc, fields, "art.jpg", validJPEGBytes)
+			if w.Code != http.StatusBadRequest || svc.createCalled {
+				t.Fatalf("got %d for invalid %s", w.Code, key)
+			}
+		})
+	}
+}
+
+func TestCreateArtwork_DuplicateSlug(t *testing.T) {
+	w := performCreateArtwork(t, &mockArtworkService{createErr: models.ErrSlugExists}, validCreateFields("Duplicate"), "art.jpg", validJPEGBytes)
+	if w.Code != http.StatusConflict {
+		t.Fatalf("got %d, want 409", w.Code)
+	}
+}
+
+func TestUpdateArtwork_LegacySymbolTitle(t *testing.T) {
+	c, w := newPutContext("existing", `{"title":"!!!","description":"Desc","category":"Character","artwork_date":"2026-01-02","project":"New group"}`)
+	svc := &mockArtworkService{}
+	handlers.NewArtworkHandler(svc).UpdateArtwork(c)
+	if w.Code != http.StatusOK || !svc.updateCalled {
+		t.Fatalf("got %d for edit to legacy artwork", w.Code)
 	}
 }

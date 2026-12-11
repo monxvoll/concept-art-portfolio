@@ -1,3 +1,4 @@
+import { syncScrollLock } from './components/modalScroll.js';
 // Entry point - initializes all components and handles page-level routing
 import { fetchArtworks, deleteArtwork, createArtwork, updateArtwork, fetchResumeURL, uploadResume } from './services/api.js';
 import { Collage } from './components/Collage.js';
@@ -53,11 +54,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
     initConfig();
 
+    let galleryLoadFailed = false;
     try {
         artworks = await fetchArtworks();
     } catch (e) {
         console.error("Failed to fetch artworks:", e);
-        // Fallback to empty array if backend is down
+        galleryLoadFailed = true;
         artworks = [];
     }
 
@@ -80,46 +82,55 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Initialize components
     const modal = new Modal(artworkModalEl, artworks, async (id, data) => {
         try {
-            if (!auth.currentUser) throw new Error("Not logged in");
-            const token = await auth.currentUser.getIdToken();
-            const updated = await updateArtwork(id, data, token);
+
+            const updated = await updateArtwork(id, data, auth.currentUser);
             const art = artworks.find(a => a.id === id);
             if (art) {
                 Object.assign(art, updated);
             }
             artworks.sort(byDateDesc);
-            collage.render();
+            renderGallery();
         } catch (e) {
             console.error("Failed to update artwork", e);
-            alert("Failed to update artwork");
+            alert(e.message);
             throw e;
         }
     });
-    const admin = new Admin(loginModalEl);
     
     const addArtworkModal = new AddArtwork(addArtworkModalEl, async (formData) => {
         try {
-            if (!auth.currentUser) throw new Error("Not logged in");
-            const token = await auth.currentUser.getIdToken();
-            const newArtwork = await createArtwork(formData, token);
+
+            const newArtwork = await createArtwork(formData, auth.currentUser);
             artworks.push(newArtwork);
             artworks.sort(byDateDesc);
-            collage.render();
+            renderGallery();
         } catch (e) {
             console.error("Failed to add artwork", e);
-            alert("Failed to add artwork");
+            alert(e.message);
             throw e;
         }
     });
+
+    const admin = new Admin(loginModalEl);
 
     // Sort artworks newest-first before initial render
     artworks.sort(byDateDesc);
 
     const collage = new Collage(collageContainer, artworks, (artwork) => {
         modal.open(artwork);
-    });
+    }, galleryLoadFailed);
 
-    collage.render();
+    function renderGallery() {
+        const projects = new Map();
+        artworks.forEach(art => {
+            const name = art.project?.trim();
+            if (name && !projects.has(name.toLowerCase())) projects.set(name.toLowerCase(), name);
+        });
+        const suggestions = Array.from(projects.values()).sort().map(name => new Option(name, name));
+        document.getElementById('project-names').replaceChildren(...suggestions);
+        collage.render();
+    }
+    renderGallery();
 
     // -- Resume Modal --
 
@@ -132,9 +143,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     const resumeUploadFile = document.getElementById('resume-upload-file');
     const resumeUploadBtn = document.getElementById('resume-upload-btn');
 
+    const showResumeLink = url => {
+        if (url) {
+            resumeDownloadBtn.href = url;
+            resumeDownloadBtn.hidden = false;
+        }
+    };
+
     // Load initial resume URL
     fetchResumeURL().then(data => {
-        if (data.url) resumeDownloadBtn.href = data.url;
+        showResumeLink(data.url);
     }).catch(e => console.error("Failed to load resume URL", e));
 
     if (resumeUploadBtn && resumeUploadFile) {
@@ -147,8 +165,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (!file) return;
 
             try {
-                if (!auth.currentUser) throw new Error("Not logged in");
-                const token = await auth.currentUser.getIdToken();
+
                 
                 resumeUploadBtn.textContent = 'Uploading...';
                 resumeUploadBtn.disabled = true;
@@ -156,14 +173,14 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const formData = new FormData();
                 formData.append('resume', file);
                 
-                const data = await uploadResume(formData, token);
+                const data = await uploadResume(formData, auth.currentUser);
                 if (data.url) {
-                    resumeDownloadBtn.href = data.url;
+                    showResumeLink(data.url);
                     alert("Resume updated!");
                 }
             } catch (err) {
                 console.error("Resume upload failed", err);
-                alert("Upload failed.");
+                alert(err.message);
             } finally {
                 resumeUploadBtn.textContent = 'Upload New PDF';
                 resumeUploadBtn.disabled = false;
@@ -183,7 +200,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const closeResume = (pushHistory = true) => {
         resumeModal.classList.add('hidden');
-        document.body.classList.remove('modal-open');
+        syncScrollLock();
         if (pushHistory) {
             window.history.pushState(null, '', window.location.pathname);
         }
@@ -193,11 +210,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     resumeClose.addEventListener('click', () => closeResume(true));
     resumeOverlay.addEventListener('click', () => closeResume(true));
 
-    document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && !resumeModal.classList.contains('hidden')) {
-            closeResume(true);
-        }
-    });
 
     // -- URL Routing --
     // Syncs modal state (artwork / resume) with the browser URL on load and popstate
@@ -265,42 +277,64 @@ document.addEventListener('DOMContentLoaded', async () => {
     let artworkToDelete = null;
 
     document.addEventListener('requestDeleteArtwork', (e) => {
+        if (!document.body.classList.contains('admin-mode') || confirmDelete.disabled) return;
         artworkToDelete = e.detail;
+        document.body.classList.add('modal-open');
         confirmArtTitle.textContent = artworkToDelete.title;
         confirmModal.classList.remove('hidden');
     });
 
     const closeConfirmModal = () => {
+        if (confirmDelete.disabled && document.body.classList.contains('admin-mode')) return;
         confirmModal.classList.add('hidden');
+        syncScrollLock();
         artworkToDelete = null;
         if (document.activeElement) document.activeElement.blur();
     };
 
-    document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && !confirmModal.classList.contains('hidden')) {
-            closeConfirmModal();
+
+    document.addEventListener('adminModeDeactivated', closeConfirmModal);
+
+    // Fullscreen has a higher z-index. The dialogs share a z-index and
+    // paint in DOM order, so the last visible dialog is on top.
+    const closeDialog = {
+        'artwork-modal': () => modal.close(),
+        'resume-modal': () => closeResume(true),
+        'login-modal': () => admin.closeModal(),
+        'confirm-modal': closeConfirmModal,
+        'add-artwork-modal': () => addArtworkModal.close()
+    };
+    document.addEventListener('keydown', e => {
+        if (e.key !== 'Escape' || e.defaultPrevented) return;
+        if (!modal.fullscreenView.classList.contains('hidden')) {
+            modal.closeFullscreen();
+            return;
         }
+        const dialogs = document.querySelectorAll('.modal:not(.hidden)');
+        if (dialogs.length) closeDialog[dialogs[dialogs.length - 1].id]();
     });
 
     if (confirmOverlay) confirmOverlay.addEventListener('click', closeConfirmModal);
     if (confirmCancel) confirmCancel.addEventListener('click', closeConfirmModal);
 
     if (confirmDelete) confirmDelete.addEventListener('click', async () => {
-        if (artworkToDelete) {
+        if (document.body.classList.contains('admin-mode') && artworkToDelete && !confirmDelete.disabled) {
+            const id = artworkToDelete.id;
+            confirmDelete.disabled = true;
             try {
-                if (!auth.currentUser) throw new Error("Not logged in");
-                const token = await auth.currentUser.getIdToken();
-                await deleteArtwork(artworkToDelete.id, token);
+
+                await deleteArtwork(id, auth.currentUser);
                 
-                const index = artworks.findIndex(a => a.id === artworkToDelete.id);
+                const index = artworks.findIndex(a => a.id === id);
                 if (index > -1) {
                     artworks.splice(index, 1);
-                    collage.render();
+                    renderGallery();
                 }
             } catch (e) {
                 console.error("Failed to delete artwork", e);
-                alert("Failed to delete artwork");
+                alert(e.message);
             }
+            confirmDelete.disabled = false;
             closeConfirmModal();
         }
     });

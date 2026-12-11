@@ -3,7 +3,12 @@
 // These structs mirror the Firestore document schema defined in the data model diagram.
 package models
 
-import "time"
+import (
+	"errors"
+	"time"
+)
+
+var ErrSlugExists = errors.New("artwork slug already exists")
 
 type Artwork struct {
 	ID           string    `json:"id" firestore:"id"`
@@ -11,7 +16,7 @@ type Artwork struct {
 	Slug         string    `json:"slug" firestore:"slug"`
 	Description  string    `json:"description" firestore:"description"`
 	Category     string    `json:"category" firestore:"category"`
-	Project      string    `json:"project,omitempty" firestore:"project,omitempty"`
+	Project      string    `json:"project" firestore:"project,omitempty"`
 	ImageURL     string    `json:"image_url" firestore:"image_url"`
 	Width        int       `json:"width" firestore:"width"`
 	Height       int       `json:"height" firestore:"height"`
@@ -23,8 +28,9 @@ type Artwork struct {
 // ArtworkUpdate holds the editable fields of an artwork (PUT /api/artworks/:id).
 // Image, slug and identifiers are intentionally not editable through this payload.
 type ArtworkUpdate struct {
-	Title       string `json:"title"`
-	Description string `json:"description"`
-	Category    string `json:"category"`
-	ArtworkDate string `json:"artwork_date"`
+	Project     *string `json:"project"`
+	Title       string  `json:"title"`
+	Description string  `json:"description"`
+	Category    string  `json:"category"`
+	ArtworkDate string  `json:"artwork_date"`
 }

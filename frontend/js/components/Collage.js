@@ -5,9 +5,10 @@ export class Collage {
      * @param {Array} artworks - Array of artwork objects
      * @param {Function} onArtworkClick - Callback when an artwork card is clicked
      */
-    constructor(container, artworks, onArtworkClick) {
+    constructor(container, artworks, onArtworkClick, loadFailed = false) {
         this.container = container;
         this.artworks = artworks;
+        this.loadFailed = loadFailed;
         this.onArtworkClick = onArtworkClick;
         this.currentColumns = 0;
         this.resizeTimer = null;
@@ -73,7 +74,20 @@ export class Collage {
     }
 
     forceRender() {
+        this.appearObserver?.disconnect();
+        this.touchObserver?.disconnect();
+        if (this.onScroll) window.removeEventListener('scroll', this.onScroll);
+        cancelAnimationFrame(this.scrollFrame);
         this.container.innerHTML = '';
+
+        if (this.loadFailed && this.artworks.length === 0) {
+            const message = document.createElement('p');
+            message.setAttribute('role', 'status');
+            message.textContent = 'The gallery could not be loaded. Reload the page to try again.';
+            this.container.appendChild(message);
+            return;
+        }
+        this.loadFailed = false;
 
         const columns = [];
         for (let i = 0; i < this.currentColumns; i++) {
@@ -86,7 +100,7 @@ export class Collage {
         // Staggered entrance animation: each card delays slightly after the previous
         let appearDelay = 0;
         let appearTimeout = null;
-        const appearObserver = new IntersectionObserver((entries) => {
+        const appearObserver = this.appearObserver = new IntersectionObserver((entries) => {
             entries.forEach(entry => {
                 if (entry.isIntersecting) {
                     setTimeout(() => {
@@ -118,7 +132,7 @@ export class Collage {
                 threshold: 0
             };
 
-            observer = new IntersectionObserver((entries) => {
+            observer = this.touchObserver = new IntersectionObserver((entries) => {
                 entries.forEach(entry => {
                     if (entry.isIntersecting) {
                         entry.target.classList.add('is-active');
@@ -133,9 +147,9 @@ export class Collage {
             let wasAtBottom = false;
             let scrollTicking = false;
 
-            window.addEventListener('scroll', () => {
+            this.onScroll = () => {
                 if (!scrollTicking) {
-                    window.requestAnimationFrame(() => {
+                    this.scrollFrame = window.requestAnimationFrame(() => {
                         const isAtBottom = (window.innerHeight + window.scrollY) >= document.documentElement.scrollHeight - 150;
 
                         if (isAtBottom) {
@@ -172,20 +186,40 @@ export class Collage {
                     });
                     scrollTicking = true;
                 }
-            }, { passive: true });
+            };
+            window.addEventListener('scroll', this.onScroll, { passive: true });
         }
 
-        // Build each artwork card and distribute into columns (round-robin)
+        const heights = columns.map(() => 0);
         this.artworks.forEach((art, index) => {
             const item = document.createElement('div');
             item.className = 'collage__item';
             item.dataset.id = art.id;
 
             const img = document.createElement('img');
-            img.src = art.image_url;
+            const knownSize = art.width > 0 && art.height > 0;
+            img.width = knownSize ? art.width : 1;
+            img.height = knownSize ? art.height : 1;
+            img.loading = index < columns.length ? 'eager' : 'lazy';
+            if (index < columns.length) img.fetchPriority = 'high';
+
+            // Only transform standard Cloudinary delivery URLs.
+            if (/^https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\//.test(art.image_url)) {
+                const widths = [400, 800, 1200, 1600];
+                if (knownSize && art.width < 1600) {
+                    widths.splice(widths.findIndex(w => w >= art.width));
+                    widths.push(art.width);
+                }
+                const thumbnail = w => art.image_url.replace('/image/upload/', `/image/upload/f_auto,q_auto,c_limit,w_${w}/`);
+                // The container (including its max-width), not the viewport, selects the column count.
+                img.sizes = `min(${100 / columns.length}vw, ${Math.ceil(1900 / columns.length)}px)`;
+                img.srcset = widths.map(w => `${thumbnail(w)} ${w}w`).join(', ');
+                img.src = thumbnail(widths[0]);
+            } else {
+                img.src = art.image_url;
+            }
             img.alt = art.title;
             img.className = 'collage__image';
-            img.loading = 'lazy';
 
             // Fade-in when the image finishes loading
             img.addEventListener('load', () => img.classList.add('loaded'));
@@ -208,7 +242,8 @@ export class Collage {
             item.appendChild(overlay);
             item.appendChild(deleteBtn);
 
-            const colIndex = index % this.currentColumns;
+            const colIndex = heights.indexOf(Math.min(...heights));
+            heights[colIndex] += img.height / img.width;
             columns[colIndex].appendChild(item);
 
             appearObserver.observe(item);

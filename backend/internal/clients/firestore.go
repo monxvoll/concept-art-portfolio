@@ -2,16 +2,20 @@ package clients
 
 import (
 	"context"
+	"crypto/sha256"
+	"fmt"
+	"strings"
 
 	"cloud.google.com/go/firestore"
 	"google.golang.org/api/iterator"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"backend/internal/models"
 )
 
 type FirestoreClient struct {
 	client *firestore.Client
-	ctx    context.Context
 }
 
 // NewFirestoreClient initializes a new Firestore client.
@@ -22,20 +26,59 @@ func NewFirestoreClient(ctx context.Context, projectID string) (*FirestoreClient
 	}
 	return &FirestoreClient{
 		client: client,
-		ctx:    ctx,
 	}, nil
 }
 
+// A fixed-size key also works for long Unicode slugs.
+func (f *FirestoreClient) slugRef(slug string) *firestore.DocumentRef {
+	return f.client.Collection("artwork_slugs").Doc(fmt.Sprintf("%x", sha256.Sum256([]byte(slug))))
+}
+
+func (f *FirestoreClient) ArtworkSlugExists(ctx context.Context, slug string) (bool, error) {
+	// Include older links with an eight-character UUID suffix.
+	iter := f.client.Collection("artworks").Where("slug", ">=", slug).Where("slug", "<", slug+".").Documents(ctx)
+	defer iter.Stop()
+	for {
+		doc, err := iter.Next()
+		if err == iterator.Done {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		stored, _ := doc.Data()["slug"].(string)
+		id := doc.Ref.ID
+		if stored == slug || (len(id) >= 8 && strings.TrimSuffix(stored, "-"+id[:8]) == slug) {
+			return true, nil
+		}
+	}
+}
+
 // SaveArtwork saves an artwork document to Firestore.
-func (f *FirestoreClient) SaveArtwork(artwork models.Artwork) error {
-	_, err := f.client.Collection("artworks").Doc(artwork.ID).Set(f.ctx, artwork)
-	return err
+func (f *FirestoreClient) SaveArtwork(ctx context.Context, artwork models.Artwork) error {
+	batch := f.client.Batch()
+	batch.Create(f.slugRef(artwork.Slug), map[string]string{"id": artwork.ID})
+	batch.Create(f.client.Collection("artworks").Doc(artwork.ID), artwork)
+	_, err := batch.Commit(ctx)
+	if status.Code(err) != codes.AlreadyExists {
+		return err
+	}
+	// A retry of a successful batch can hit its own create preconditions.
+	// Compare the unique upload with the published document before rollback.
+	stored, readErr := f.GetArtworkByID(ctx, artwork.ID)
+	if readErr != nil && status.Code(readErr) != codes.NotFound {
+		return status.Errorf(codes.Unknown, "could not confirm artwork write: %v", readErr)
+	}
+	if readErr == nil && stored.CloudinaryID == artwork.CloudinaryID && stored.Slug == artwork.Slug {
+		return nil
+	}
+	return models.ErrSlugExists
 }
 
 // GetArtworks retrieves all artwork documents from Firestore.
-func (f *FirestoreClient) GetArtworks() ([]models.Artwork, error) {
+func (f *FirestoreClient) GetArtworks(ctx context.Context) ([]models.Artwork, error) {
 	var artworks []models.Artwork
-	iter := f.client.Collection("artworks").Documents(f.ctx)
+	iter := f.client.Collection("artworks").Documents(ctx)
 	defer iter.Stop()
 
 	for {
@@ -58,26 +101,46 @@ func (f *FirestoreClient) GetArtworks() ([]models.Artwork, error) {
 }
 
 // DeleteArtwork deletes an artwork document from Firestore by ID.
-func (f *FirestoreClient) DeleteArtwork(id string) error {
-	_, err := f.client.Collection("artworks").Doc(id).Delete(f.ctx)
-	return err
+func (f *FirestoreClient) DeleteArtwork(ctx context.Context, id string) error {
+	ref := f.client.Collection("artworks").Doc(id)
+	return f.client.RunTransaction(ctx, func(ctx context.Context, tx *firestore.Transaction) error {
+		doc, err := tx.Get(ref)
+		if err != nil {
+			return err
+		}
+		slug, _ := doc.Data()["slug"].(string)
+		claim := f.slugRef(slug)
+		owner, err := tx.Get(claim)
+		if err == nil && owner.Data()["id"] == id {
+			if err := tx.Delete(claim); err != nil {
+				return err
+			}
+		} else if err != nil && status.Code(err) != codes.NotFound {
+			return err
+		}
+		return tx.Delete(ref)
+	})
 }
 
 // UpdateArtwork overwrites only the editable fields of an artwork document.
 // Firestore returns a NotFound error if the document does not exist.
-func (f *FirestoreClient) UpdateArtwork(id string, update models.ArtworkUpdate) error {
-	_, err := f.client.Collection("artworks").Doc(id).Update(f.ctx, []firestore.Update{
+func (f *FirestoreClient) UpdateArtwork(ctx context.Context, id string, update models.ArtworkUpdate) error {
+	fields := []firestore.Update{
 		{Path: "title", Value: update.Title},
 		{Path: "description", Value: update.Description},
 		{Path: "category", Value: update.Category},
 		{Path: "artwork_date", Value: update.ArtworkDate},
-	})
+	}
+	if update.Project != nil {
+		fields = append(fields, firestore.Update{Path: "project", Value: *update.Project})
+	}
+	_, err := f.client.Collection("artworks").Doc(id).Update(ctx, fields)
 	return err
 }
 
 // GetArtworkByID retrieves a single artwork document from Firestore by ID.
-func (f *FirestoreClient) GetArtworkByID(id string) (models.Artwork, error) {
-	doc, err := f.client.Collection("artworks").Doc(id).Get(f.ctx)
+func (f *FirestoreClient) GetArtworkByID(ctx context.Context, id string) (models.Artwork, error) {
+	doc, err := f.client.Collection("artworks").Doc(id).Get(ctx)
 	if err != nil {
 		return models.Artwork{}, err
 	}
@@ -86,17 +149,27 @@ func (f *FirestoreClient) GetArtworkByID(id string) (models.Artwork, error) {
 	return artwork, err
 }
 
-// SaveResumeURL persists the resume download URL to Firestore under config/resume.
-func (f *FirestoreClient) SaveResumeURL(url string) error {
-	_, err := f.client.Collection("config").Doc("resume").Set(f.ctx, map[string]interface{}{
-		"url": url,
+// ReplaceResume swaps the asset atomically so concurrent uploads each clean up
+// only the asset they replaced. Older resume documents contain just the URL.
+func (f *FirestoreClient) ReplaceResume(ctx context.Context, url, publicID string) (string, error) {
+	ref := f.client.Collection("config").Doc("resume")
+	var previous string
+	err := f.client.RunTransaction(ctx, func(ctx context.Context, tx *firestore.Transaction) error {
+		doc, err := tx.Get(ref)
+		previous = ""
+		if err == nil {
+			previous, _ = doc.Data()["public_id"].(string)
+		} else if status.Code(err) != codes.NotFound {
+			return err
+		}
+		return tx.Set(ref, map[string]string{"url": url, "public_id": publicID})
 	})
-	return err
+	return previous, err
 }
 
 // GetResumeURL retrieves the resume download URL from Firestore under config/resume.
-func (f *FirestoreClient) GetResumeURL() (string, error) {
-	doc, err := f.client.Collection("config").Doc("resume").Get(f.ctx)
+func (f *FirestoreClient) GetResumeURL(ctx context.Context) (string, error) {
+	doc, err := f.client.Collection("config").Doc("resume").Get(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -108,3 +181,10 @@ func (f *FirestoreClient) GetResumeURL() (string, error) {
 }
 
 func (f *FirestoreClient) Close() error { return f.client.Close() }
+
+func (f *FirestoreClient) UpdateDimensions(ctx context.Context, id string, width, height int) error {
+	_, err := f.client.Collection("artworks").Doc(id).Update(ctx, []firestore.Update{
+		{Path: "width", Value: width}, {Path: "height", Value: height},
+	})
+	return err
+}
