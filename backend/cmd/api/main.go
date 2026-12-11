@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -79,25 +80,12 @@ func run() error {
 	// CORS: only the configured frontend origin may call the API
 	r.Use(middleware.CORS(cfg.FrontendOrigin))
 
-	// Serves the entire frontend folder under "/frontend"
+	// Serves the frontend directly at "/" while keeping "/api" isolated.
 	dir, err := frontendDirectory(cfg.FrontendDir)
 	if err != nil {
 		return err
 	}
-	frontend := r.Group("/frontend", func(c *gin.Context) {
-		if c.Param("filepath") == "/js/defaultApiUrl.js" {
-			c.Data(http.StatusOK, "text/javascript; charset=utf-8", []byte("export const defaultApiUrl = '/api';"))
-			c.Abort()
-		}
-	})
-	frontend.StaticFS("/", http.Dir(dir))
-	r.GET("/", func(c *gin.Context) {
-		dest := "/frontend/"
-		if c.Request.URL.RawQuery != "" {
-			dest += "?" + c.Request.URL.RawQuery
-		}
-		c.Redirect(http.StatusTemporaryRedirect, dest)
-	})
+	registerFrontendRoutes(r, dir)
 
 	// Routes
 	api := r.Group("/api")
@@ -137,6 +125,70 @@ func run() error {
 		}
 		return nil
 	}
+}
+
+func registerFrontendRoutes(r *gin.Engine, dir string) {
+	fs := http.Dir(dir)
+	fileServer := http.FileServer(fs)
+
+	serveDefaultAPIURL := func(c *gin.Context) {
+		if c.Request.Method == http.MethodHead {
+			c.Header("Content-Type", "text/javascript; charset=utf-8")
+			c.Status(http.StatusOK)
+			return
+		}
+		c.Data(http.StatusOK, "text/javascript; charset=utf-8", []byte("export const defaultApiUrl = '/api';"))
+	}
+	r.GET("/js/defaultApiUrl.js", serveDefaultAPIURL)
+	r.HEAD("/js/defaultApiUrl.js", serveDefaultAPIURL)
+
+	serveIndex := func(c *gin.Context) {
+		fileServer.ServeHTTP(c.Writer, c.Request)
+	}
+	r.GET("/", serveIndex)
+	r.HEAD("/", serveIndex)
+
+	redirectLegacyFrontend := func(c *gin.Context) {
+		trimmed := strings.TrimLeft(c.Param("filepath"), "/")
+		dest := "/" + trimmed
+		if trimmed == "index.html" {
+			dest = "/"
+		}
+		if c.Request.URL.RawQuery != "" {
+			dest += "?" + c.Request.URL.RawQuery
+		}
+		c.Redirect(http.StatusTemporaryRedirect, dest)
+	}
+	r.GET("/frontend", redirectLegacyFrontend)
+	r.HEAD("/frontend", redirectLegacyFrontend)
+	r.GET("/frontend/*filepath", redirectLegacyFrontend)
+	r.HEAD("/frontend/*filepath", redirectLegacyFrontend)
+
+	r.NoRoute(func(c *gin.Context) {
+		if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead {
+			return
+		}
+		reqPath := c.Request.URL.Path
+		if reqPath == "/api" || strings.HasPrefix(reqPath, "/api/") {
+			return
+		}
+		for _, segment := range strings.Split(reqPath, "/") {
+			if strings.HasPrefix(segment, ".") {
+				return
+			}
+		}
+		f, err := fs.Open(reqPath)
+		if err != nil {
+			return
+		}
+		stat, err := f.Stat()
+		_ = f.Close()
+		if err != nil || stat.IsDir() {
+			return
+		}
+		c.Status(http.StatusOK)
+		fileServer.ServeHTTP(c.Writer, c.Request)
+	})
 }
 
 func frontendDirectory(configured string) (string, error) {
