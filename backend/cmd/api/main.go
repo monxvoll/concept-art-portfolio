@@ -80,6 +80,9 @@ func run() error {
 	// CORS: only the configured frontend origin may call the API
 	r.Use(middleware.CORS(cfg.FrontendOrigin))
 
+	// Lightweight health check for Render and uptime monitors (no disk or Firestore reads).
+	registerHealthRoutes(r)
+
 	// Serves the frontend directly at "/" while keeping "/api" isolated.
 	dir, err := frontendDirectory(cfg.FrontendDir)
 	if err != nil {
@@ -125,6 +128,20 @@ func run() error {
 		}
 		return nil
 	}
+}
+
+func registerHealthRoutes(r *gin.Engine) {
+	healthz := func(c *gin.Context) {
+		c.Header("Cache-Control", "no-store")
+		if c.Request.Method == http.MethodHead {
+			c.Header("Content-Type", "application/json; charset=utf-8")
+			c.Status(http.StatusOK)
+			return
+		}
+		c.Data(http.StatusOK, "application/json; charset=utf-8", []byte(`{"status":"ok"}`))
+	}
+	r.GET("/healthz", healthz)
+	r.HEAD("/healthz", healthz)
 }
 
 func registerFrontendRoutes(r *gin.Engine, dir string) {

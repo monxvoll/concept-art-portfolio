@@ -12,7 +12,7 @@ Browser ──► Cloudflare Pages   frontend/ (static, no build step)
    ├──► Cloudinary CDN      loads images directly
    └──► Firebase Auth       administrator sign-in
 
-Uptime monitor ──► GET https://concept-art-portfolio-api.onrender.com/ every 5–10 minutes
+Uptime monitor ──► GET https://concept-art-portfolio-api.onrender.com/healthz every 5–10 minutes
 ```
 
 ## Limits to keep in mind
@@ -56,7 +56,7 @@ In the Firebase Console, open **Authentication > Settings > Authorized domains**
 
 ## 4. Uptime monitor
 
-Create a free monitor that requests `https://<service>.onrender.com/` at an interval shorter than 15 minutes. Use `/`, not `/api/artworks`, because the gallery index does not read Firestore.
+Create a free monitor that requests `https://<service>.onrender.com/healthz` at an interval shorter than 15 minutes. Use `/healthz`, not `/api/artworks`, so keep-alive checks do not read Firestore or transfer the HTML index.
 
 - [cron-job.org](https://cron-job.org): create a cron job with the URL and an interval of every 10 minutes.
 - [UptimeRobot](https://uptimerobot.com): create an HTTP(s) monitor with a 5-minute interval. It also emails you when the API is down.

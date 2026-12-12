@@ -21,11 +21,36 @@ func newTestFrontendRouter(t *testing.T) *gin.Engine {
 	}
 
 	r := gin.New()
+	registerHealthRoutes(r)
 	registerFrontendRoutes(r, dir)
 	r.GET("/api/artworks", func(c *gin.Context) {
 		c.JSON(http.StatusOK, []string{})
 	})
 	return r
+}
+
+func TestHealthz_ReturnsOKWithoutTouchingStorage(t *testing.T) {
+	r := newTestFrontendRouter(t)
+
+	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("GET /healthz: got %d, want 200", w.Code)
+	}
+	if got := w.Body.String(); got != `{"status":"ok"}` {
+		t.Fatalf("GET /healthz: got body %q, want %q", got, `{"status":"ok"}`)
+	}
+	if got := w.Header().Get("Cache-Control"); got != "no-store" {
+		t.Fatalf("GET /healthz: got Cache-Control %q, want no-store", got)
+	}
+
+	headReq := httptest.NewRequest(http.MethodHead, "/healthz", nil)
+	headW := httptest.NewRecorder()
+	r.ServeHTTP(headW, headReq)
+	if headW.Code != http.StatusOK || headW.Body.Len() != 0 {
+		t.Fatalf("HEAD /healthz: got status %d bodyLen %d, want 200 empty body", headW.Code, headW.Body.Len())
+	}
 }
 
 func TestFrontendRoutes_ServesPortfolioAtRoot(t *testing.T) {

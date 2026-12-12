@@ -10,8 +10,8 @@ services:
     # Build and run from the repository root so the server finds frontend/index.html.
     buildCommand: cd backend && go build -trimpath -o ../bin/api ./cmd/api
     startCommand: ./bin/api
-    # "/" serves the static index without reading Firestore.
-    healthCheckPath: /
+    # "/healthz" responds from memory without reading disk or Firestore.
+    healthCheckPath: /healthz
     autoDeployTrigger: commit
     envVars:
       - key: GIN_MODE
