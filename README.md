@@ -39,10 +39,4 @@ go test ./...
 go vet ./...
 ```
 
-New uploads include intrinsic image dimensions. To fill missing dimensions on older artwork, use the same Firestore and Cloudinary configuration as the API and run the following command. It updates only width and height, skips complete records and reports failed artwork IDs for retry.
-
-```sh
-go run ./cmd/backfill-dimensions
-```
-
 The [component diagram](docs/component_diagram.md), [upload sequence](docs/sequence_diagram.md) and [data model](docs/data_model_diagram.md) describe the running application.
