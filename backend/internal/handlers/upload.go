@@ -10,8 +10,9 @@ import (
 
 const (
 	// MaxArtworkUploadBytes is the maximum allowed HTTP body size for
-	// POST /api/artworks (40 MiB).
-	MaxArtworkUploadBytes int64 = 40 << 20
+	// POST /api/artworks (10 MiB). It matches Cloudinary's Free plan image
+	// limit, so any image that fits in the request is accepted by Cloudinary.
+	MaxArtworkUploadBytes int64 = 10 << 20
 
 	// MaxResumeUploadBytes is the maximum allowed HTTP body size for
 	// POST /api/resume (10 MiB).

@@ -1,4 +1,9 @@
 import { syncScrollLock } from './modalScroll.js';
+
+// Matches the API upload limit (10 MiB), which follows Cloudinary's Free plan image limit.
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+// Rounds up so a file just over the limit never reads as "10 MB".
+const toMB = bytes => String(Math.ceil(bytes / (1024 * 1024) * 10) / 10);
 // Add artwork modal with image upload (drag-and-drop or file picker)
 export class AddArtwork {
     /**
@@ -8,6 +13,8 @@ export class AddArtwork {
     constructor(modalElement, onAdd) {
         this.onAdd = onAdd;
         this._objectUrl = null;
+        this.fileError = null;
+        this.fileErrorOnly = false;
 
         this.modal = modalElement;
         
@@ -72,7 +79,8 @@ export class AddArtwork {
         });
 
         const updateErrors = () => {
-            if (!this.errors.hidden) this.validate();
+            // A lone size message should not turn on validation of the other fields.
+            if (!this.errors.hidden && !this.fileErrorOnly) this.validate();
         };
         this.form.addEventListener('input', updateErrors);
         this.form.addEventListener('change', updateErrors);
@@ -92,12 +100,7 @@ export class AddArtwork {
 
         this.fileInput.addEventListener('change', (e) => {
             const file = e.target.files[0];
-            if (file && file.type.startsWith('image/')) {
-                this.loadPreview(file);
-            } else {
-                this.fileInput.value = '';
-                this.clearPreview();
-            }
+            if (!this.selectFile(file)) this.fileInput.value = '';
             updateErrors();
         });
 
@@ -116,12 +119,39 @@ export class AddArtwork {
             e.preventDefault();
             this.dropzone.classList.remove('drag-over');
             const file = e.dataTransfer.files[0];
-            if (file && file.type.startsWith('image/')) {
-                this.fileInput.files = e.dataTransfer.files;
-                this.loadPreview(file);
-                updateErrors();
-            }
+            if (!file || !file.type.startsWith('image/')) return;
+            if (this.selectFile(file)) this.fileInput.files = e.dataTransfer.files;
+            else this.fileInput.value = '';
+            updateErrors();
         });
+    }
+
+    /**
+     * Previews an image the API will accept, or rejects it with a size message.
+     * Returns false when the caller must clear the file input.
+     */
+    selectFile(file) {
+        const isImage = Boolean(file && file.type.startsWith('image/'));
+        const tooLarge = isImage && file.size > MAX_IMAGE_BYTES;
+        const hadFileErrorOnly = this.fileErrorOnly;
+        this.fileError = tooLarge
+            ? `The image is ${toMB(file.size)} MB. The maximum is ${toMB(MAX_IMAGE_BYTES)} MB.`
+            : null;
+
+        if (isImage && !tooLarge) this.loadPreview(file);
+        else this.clearPreview();
+
+        if (tooLarge && (this.errors.hidden || hadFileErrorOnly)) {
+            this.fileErrorOnly = true;
+            this.dropzone.setAttribute('aria-invalid', 'true');
+            this.errors.textContent = this.fileError;
+            this.errors.hidden = false;
+        } else if (hadFileErrorOnly) {
+            this.fileErrorOnly = false;
+            this.dropzone.removeAttribute('aria-invalid');
+            this.errors.hidden = true;
+        }
+        return isImage && !tooLarge;
     }
 
     loadPreview(file) {
@@ -151,6 +181,8 @@ export class AddArtwork {
     }
 
     reset() {
+        this.fileError = null;
+        this.fileErrorOnly = false;
         this.errors.hidden = true;
         this.modal.querySelectorAll('[aria-invalid]').forEach(el => el.removeAttribute('aria-invalid'));
         this.fileInput.value = '';
@@ -184,10 +216,14 @@ export class AddArtwork {
             if (value) element.removeAttribute('aria-invalid');
             else element.setAttribute('aria-invalid', 'true');
         }
-        this.errors.hidden = !missing.length;
-        this.errors.textContent = missing.length
-            ? 'Please complete the following: ' + missing.map(([, , label]) => label).join(', ') + '.'
-            : '';
+        this.fileErrorOnly = false;
+        const messages = [];
+        if (this.fileError) messages.push(this.fileError);
+        if (missing.length) {
+            messages.push('Please complete the following: ' + missing.map(([, , label]) => label).join(', ') + '.');
+        }
+        this.errors.hidden = !messages.length;
+        this.errors.textContent = messages.join(' ');
         if (focus && missing.length) missing[0][0].focus();
         return !missing.length;
     }
