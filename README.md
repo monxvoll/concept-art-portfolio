@@ -21,12 +21,16 @@ A masonry gallery for David Ponguta’s concept art, with project navigation, sh
    go run ./cmd/api
    ```
 
-The server serves the gallery at `/` and its API under `/api`. Set `PORT` to change the listening port. Set an absolute `FRONTEND_DIR` if the binary runs outside the repository. A standalone frontend on a loopback host defaults to the API on port 8080. A frontend served by the Go server uses its own origin on any port. To point at a different API, set `window.APP_CONFIG.apiUrl` before the app module loads and set `FRONTEND_ORIGIN` on the API to the frontend’s exact origin.
+The server serves the gallery at `/` and its API under `/api`. Set `PORT` to change the listening port. Set an absolute `FRONTEND_DIR` if the binary runs outside the repository. A standalone frontend on a loopback host defaults to the API on port 8080. On any other host, such as Cloudflare Pages, it defaults to the production API set in `frontend/js/defaultApiUrl.js`. A frontend served by the Go server uses its own origin on any port. To point at a different API, set `window.APP_CONFIG.apiUrl` before the app module loads and set `FRONTEND_ORIGIN` on the API to the frontend’s exact origin.
+
+## Deploy
+
+The gallery is published on Cloudflare Pages and the API on Render's free plan. Follow the [deployment guide](docs/deployment.md).
 
 ## Manage the portfolio
 
 - The gallery always opens in the visitor’s view. Press **Ctrl+Shift+Ñ** to enter editing mode (signing in only when no authorized session is active) or to return to the visitor’s view. Use **Sign out** in the header to end the session.
-- Choose **Add Artwork**, provide a title, description, category, date and a JPEG, PNG or WebP image. The complete upload request can be up to 40 MiB. The title determines the permanent URL slug. Equivalent slugs return HTTP 409.
+- Choose **Add Artwork**, provide a title, description, category, date and a JPEG, PNG or WebP image. The complete upload request can be up to 10 MiB, which matches Cloudinary’s Free plan image limit. The title determines the permanent URL slug. Equivalent slugs return HTTP 409.
 - Use the optional project field to group pieces. Open an artwork to edit its metadata or move it to another project. The detail view links related pieces and opens the original image in fullscreen.
 - In **Resume**, use **Upload New PDF** to replace the downloadable file. The complete PDF upload request can be up to 10 MiB. The résumé text on the page is maintained in `frontend/index.html`.
 

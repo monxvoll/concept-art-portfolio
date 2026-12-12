@@ -1,0 +1,30 @@
+# Render Blueprint for the API. See docs/deployment.md.
+# Values marked "sync: false" are entered in the Render Dashboard and never committed.
+services:
+  - type: web
+    name: concept-art-portfolio-api
+    runtime: go
+    plan: free
+    region: virginia
+    branch: main
+    # Build and run from the repository root so the server finds frontend/index.html.
+    buildCommand: cd backend && go build -trimpath -o ../bin/api ./cmd/api
+    startCommand: ./bin/api
+    # "/" serves the static index without reading Firestore.
+    healthCheckPath: /
+    autoDeployTrigger: commit
+    envVars:
+      - key: GIN_MODE
+        value: release
+      - key: FIREBASE_PROJECT_ID
+        value: dfcp-portfolio
+      # Upload the service account JSON as a Secret File with this exact name.
+      - key: GOOGLE_APPLICATION_CREDENTIALS
+        value: /etc/secrets/firebase-service-account.json
+      # Exact Cloudflare Pages origin, e.g. https://concept-art-portfolio.pages.dev
+      - key: FRONTEND_ORIGIN
+        sync: false
+      - key: ADMIN_UID
+        sync: false
+      - key: CLOUDINARY_URL
+        sync: false
