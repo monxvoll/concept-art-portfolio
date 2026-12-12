@@ -1,3 +1,5 @@
+- Not final README
+
 # Concept art portfolio
 
 A masonry gallery for David Ponguta’s concept art, with project navigation, shareable artwork links and a downloadable resume. A Go API stores metadata in Firestore and uploads media to Cloudinary. The frontend uses native JavaScript modules and has no build step.
