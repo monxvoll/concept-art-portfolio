@@ -117,12 +117,13 @@
                     <option value="Matte Painting">Matte Painting</option>
                     <option value="UI/UX Design">UI/UX Design</option>
                 </select>
-                <p id="modal-project" hidden></p>
-                <input id="modal-project-input" class="login-input" list="project-names" aria-label="Project name" placeholder="Project name (optional)" maxlength="100">
-                <datalist id="project-names"></datalist>
                 <p id="modal-description" class="modal__description"></p>
-                <p id="modal-date" class="modal__date"></p>
-                <input type="date" id="modal-date-picker" class="modal__date-picker" placeholder="Date">
+                <div class="modal__meta">
+                    <p id="modal-date" class="modal__date"></p>
+                    <p id="modal-project" class="modal__project" hidden>Project: <span id="modal-project-name" class="modal__project-name"></span></p>
+                    <input type="date" id="modal-date-picker" class="modal__date-picker" placeholder="Date">
+                    <input id="modal-project-input" class="modal__project-input" aria-label="Project name" placeholder="Project (optional)" maxlength="100" autocomplete="off">
+                </div>
                 <button id="modal-save-btn" class="modal__save-btn hidden">Save Changes</button>
             </div>
         </div>
@@ -336,7 +337,7 @@
                 <form id="add-artwork-form" class="login-form" novalidate>
                     <input type="text" id="add-artwork-title" class="login-input" placeholder="Title" required
                         maxlength="150" autocomplete="off">
-                    <input type="text" id="add-artwork-project" list="project-names" class="login-input"
+                    <input type="text" id="add-artwork-project" class="login-input"
                         placeholder="Project name (optional)" maxlength="100" autocomplete="off">
                     <div id="add-artwork-category-wrapper">
                         <select id="add-artwork-category" class="login-input add-form__select">

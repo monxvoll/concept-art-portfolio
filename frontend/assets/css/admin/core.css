@@ -140,7 +140,8 @@ body.admin-mode [contenteditable="true"]:focus {
 
 /* Category select and date picker: hidden by default, shown in admin mode */
 
-.modal__date-picker {
+.modal__date-picker,
+.modal__project-input {
     display: none;
 }
 
@@ -188,10 +189,17 @@ body.admin-mode .modal__category {
     display: none;
 }
 
-body.admin-mode .modal__date-picker {
-    display: block;
-    width: calc(100% + 7px);
+body.admin-mode .modal__meta {
     margin-left: -6px;
+    width: calc(100% + 7px);
+    gap: 0.6rem 0.75rem;
+}
+
+body.admin-mode .modal__date-picker,
+body.admin-mode .modal__project-input {
+    display: block;
+    flex: 1 1 120px;
+    min-width: 0;
     box-sizing: border-box;
     background: rgba(0, 0, 0, 0.3);
     border: 1px dashed rgba(255, 255, 255, 0.4);
@@ -200,12 +208,28 @@ body.admin-mode .modal__date-picker {
     border-radius: 4px;
     font-family: inherit;
     font-size: 0.9rem;
-    margin-top: 1.5rem;
+    font-style: italic;
+    outline: none;
+}
+
+body.admin-mode .modal__date-picker {
     cursor: pointer;
 }
 
+body.admin-mode .modal__project-input {
+    text-align: right;
+    font-style: normal;
+}
+
+body.admin-mode .modal__project-input::placeholder {
+    color: rgba(136, 136, 136, 0.65);
+    font-style: italic;
+}
+
 body.admin-mode .modal__date-picker:hover,
-body.admin-mode .modal__date-picker:focus {
+body.admin-mode .modal__date-picker:focus,
+body.admin-mode .modal__project-input:hover,
+body.admin-mode .modal__project-input:focus {
     border: 1px solid rgba(255, 255, 255, 0.8);
     background: rgba(255, 255, 255, 0.1);
     color: #ffffff;
@@ -246,7 +270,8 @@ body.admin-mode .modal__save-btn.success {
     background-color: #28a745;
 }
 
-body.admin-mode #modal-date {
+body.admin-mode #modal-date,
+body.admin-mode #modal-project {
     display: none;
 }
 
@@ -336,16 +361,6 @@ body:not(.admin-mode) .modal__text-pane .ss-main {
     display: none;
 }
 
-#modal-project {
-    color: var(--accent-color);
-    margin-bottom: 1rem;
-}
-
-body.admin-mode #modal-project,
-body:not(.admin-mode) #modal-project-input {
-    display: none;
-}
-
 .admin-resume-upload {
     display: none;
 }
@@ -389,4 +404,44 @@ body:not(.admin-mode) #modal-project-input {
     background: rgba(255, 71, 87, 0.9);
     border-color: rgba(255, 71, 87, 0.9);
     width: 120px;
+}
+
+/* Project suggestion dropdown (matches SlimSelect dark theme) */
+
+.project-suggest {
+    position: fixed;
+    z-index: 1200;
+    list-style: none;
+    margin: 0;
+    padding: 4px 0;
+    background: #111111;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.85);
+    overflow-y: auto;
+}
+
+.project-suggest[hidden] {
+    display: none;
+}
+
+.project-suggest__option {
+    color: rgba(255, 255, 255, 0.75);
+    font-size: 0.95rem;
+    letter-spacing: 0.5px;
+    padding: 10px 14px;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.project-suggest__option.is-selected {
+    background: rgba(255, 255, 255, 0.16);
+    color: #ffffff;
+    font-weight: 600;
+}
+
+.project-suggest__option:hover,
+.project-suggest__option.is-highlighted {
+    background: #ffffff;
+    color: #000000;
 }

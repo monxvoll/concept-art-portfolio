@@ -32,6 +32,7 @@ export class Modal {
         this.category = this.modal.querySelector('#modal-category');
         this.categorySelect = this.modal.querySelector('#modal-category-select');
         this.project = this.modal.querySelector('#modal-project');
+        this.projectName = this.modal.querySelector('#modal-project-name');
         this.projectInput = this.modal.querySelector('#modal-project-input');
         this.description = this.modal.querySelector('#modal-description');
         this.date = this.modal.querySelector('#modal-date');
@@ -248,6 +249,9 @@ export class Modal {
 
                 // Apply changes locally only after the server confirmed them
                 currentArt.title = payload.title;
+                currentArt.project = payload.project;
+                this.project.hidden = !currentArt.project;
+                if (this.projectName) this.projectName.textContent = currentArt.project;
                 currentArt.category = payload.category;
                 this.category.innerText = currentArt.category;
                 currentArt.description = payload.description;
@@ -327,7 +331,7 @@ export class Modal {
         this.image.alt = currentArt.title;
         const project = currentArt.project?.trim() || '';
         this.project.hidden = !project;
-        this.project.textContent = project && `Project: ${project}`;
+        if (this.projectName) this.projectName.textContent = project;
         this.projectInput.value = project;
         this.title.innerText = currentArt.title;
         this.category.innerText = currentArt.category;

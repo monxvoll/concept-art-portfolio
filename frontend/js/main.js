@@ -1,4 +1,5 @@
 import { syncScrollLock } from './components/modalScroll.js';
+import { attachProjectSuggest, setProjectSuggestions } from './components/projectSuggest.js';
 // Entry point - initializes all components and handles page-level routing
 import { fetchArtworks, deleteArtwork, createArtwork, updateArtwork, fetchResumeURL, uploadResume } from './services/api.js';
 import { Collage } from './components/Collage.js';
@@ -120,14 +121,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         modal.open(artwork);
     }, galleryLoadFailed);
 
+    attachProjectSuggest(document.getElementById('add-artwork-project'));
+    attachProjectSuggest(document.getElementById('modal-project-input'));
+
     function renderGallery() {
         const projects = new Map();
         artworks.forEach(art => {
             const name = art.project?.trim();
             if (name && !projects.has(name.toLowerCase())) projects.set(name.toLowerCase(), name);
         });
-        const suggestions = Array.from(projects.values()).sort().map(name => new Option(name, name));
-        document.getElementById('project-names').replaceChildren(...suggestions);
+        const suggestions = Array.from(projects.values()).sort((a, b) => a.localeCompare(b));
+        setProjectSuggestions(suggestions);
         collage.render();
     }
     renderGallery();
