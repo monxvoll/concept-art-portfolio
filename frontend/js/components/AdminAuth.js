@@ -1,8 +1,8 @@
-import { onAdminSessionChanged } from '../services/adminSession.js';
+import { verifyAdminSession } from '../services/adminSession.js';
 import { syncScrollLock } from './modalScroll.js';
 import { config } from '../config.js';
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-app.js";
-import { getAuth, setPersistence, browserLocalPersistence, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-auth.js";
+import { getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-auth.js";
 
 const app = initializeApp(config.firebase);
 export const auth = getAuth(app);
@@ -13,6 +13,10 @@ const persistenceReady = setPersistence(auth, browserLocalPersistence).catch(err
 export class Admin {
     constructor(modalElement) {
         this.modal = modalElement;
+        this.adminUser = null;
+        this.interactiveLogin = false;
+        this.pendingVerification = null;
+        this.toggling = false;
         
         if (!this.modal) return;
         
@@ -20,7 +24,7 @@ export class Admin {
         this.form = this.modal.querySelector('#login-form');
         this.overlay = this.modal.querySelector('#login-overlay');
 
-        this.initAuthListener();
+        this.sessionReady = this.initAuthListener();
 
         if (this.form) {
             this.initEventListeners();
@@ -29,9 +33,48 @@ export class Admin {
 
     async initAuthListener() {
         await persistenceReady;
-        onAdminSessionChanged(auth, user => {
-            this.adminUser = user;
-            this.setEditing(Boolean(user));
+        return new Promise(resolve => {
+            let settled = false;
+            const finishInitial = () => {
+                if (!settled) {
+                    settled = true;
+                    resolve();
+                }
+            };
+
+            onAuthStateChanged(auth, async user => {
+                this.adminUser = null;
+                if (!user) {
+                    this.interactiveLogin = false;
+                    await this.setEditing(false);
+                    finishInitial();
+                    return;
+                }
+
+                // Always start page loads in visitor view; only auto-enable editing
+                // right after an explicit interactive sign-in from the login modal.
+                const activateAfterVerify = this.interactiveLogin;
+                this.interactiveLogin = false;
+
+                const check = verifyAdminSession(auth, user, { silent: !activateAfterVerify });
+                this.pendingVerification = check;
+                const authorized = await check;
+                if (this.pendingVerification === check) {
+                    this.pendingVerification = null;
+                }
+
+                if (!authorized || auth.currentUser !== user) {
+                    await this.setEditing(false);
+                    finishInitial();
+                    return;
+                }
+
+                this.adminUser = user;
+                if (activateAfterVerify) {
+                    await this.setEditing(true);
+                }
+                finishInitial();
+            });
         });
     }
 
@@ -71,28 +114,50 @@ export class Admin {
         });
     }
 
-    toggleModal() {
-        if (this.adminUser && this.adminUser === auth.currentUser) {
-            this.setEditing(!document.body.classList.contains('admin-mode'));
-            return;
-        }
+    async toggleModal() {
+        if (this.toggling) return;
+        this.toggling = true;
+        try {
+            await this.sessionReady;
+            if (this.pendingVerification) {
+                await this.pendingVerification;
+            }
 
-        if (this.modal.classList.contains('hidden')) {
-            this.modal.classList.remove('hidden');
-            document.body.classList.add('modal-open');
-            setTimeout(() => {
-                const emailInput = this.modal.querySelector('#admin-email');
-                if (emailInput) emailInput.focus();
-            }, 100);
-        } else {
-            this.closeModal();
+            if (this.adminUser && this.adminUser === auth.currentUser) {
+                this.closeModal();
+                await this.setEditing(!document.body.classList.contains('admin-mode'));
+                return;
+            }
+
+            if (auth.currentUser) {
+                const current = auth.currentUser;
+                const authorized = await verifyAdminSession(auth, current, { silent: false });
+                if (authorized && auth.currentUser === current) {
+                    this.adminUser = current;
+                    this.closeModal();
+                    await this.setEditing(true);
+                }
+                return;
+            }
+
+            if (this.modal.classList.contains('hidden')) {
+                this.modal.classList.remove('hidden');
+                document.body.classList.add('modal-open');
+                setTimeout(() => {
+                    const emailInput = this.modal.querySelector('#admin-email');
+                    if (emailInput) emailInput.focus();
+                }, 100);
+            } else {
+                this.closeModal();
+            }
+        } finally {
+            this.toggling = false;
         }
     }
 
     async logout() {
         try {
             await signOut(auth);
-
         } catch (error) {
             console.error("Logout error:", error);
         }
@@ -114,6 +179,7 @@ export class Admin {
             const submit = this.form.querySelector('button[type="submit"]');
             if (submit.disabled) return;
             submit.disabled = true;
+            this.interactiveLogin = true;
             try {
                 await persistenceReady;
                 await signInWithEmailAndPassword(auth, email, password);
@@ -121,6 +187,7 @@ export class Admin {
                 if (emailInput) emailInput.value = '';
                 if (passInput) passInput.value = '';
             } catch (error) {
+                this.interactiveLogin = false;
                 console.error("Authentication failed:", error);
                 alert("Login failed: " + error.message);
             } finally {

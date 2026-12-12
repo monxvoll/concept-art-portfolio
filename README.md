@@ -25,7 +25,7 @@ The server serves the gallery at `/` and its API under `/api`. Set `PORT` to cha
 
 ## Manage the portfolio
 
-- Press **Ctrl+Shift+Ñ** to sign in. Once signed in, the shortcut toggles between editing and the visitor’s gallery view. Use **Sign out** in the header to end the session.
+- The gallery always opens in the visitor’s view. Press **Ctrl+Shift+Ñ** to enter editing mode (signing in only when no authorized session is active) or to return to the visitor’s view. Use **Sign out** in the header to end the session.
 - Choose **Add Artwork**, provide a title, description, category, date and a JPEG, PNG or WebP image. The complete upload request can be up to 40 MiB. The title determines the permanent URL slug. Equivalent slugs return HTTP 409.
 - Use the optional project field to group pieces. Open an artwork to edit its metadata or move it to another project. The detail view links related pieces and opens the original image in fullscreen.
 - In **Resume**, use **Upload New PDF** to replace the downloadable file. The complete PDF upload request can be up to 10 MiB. The résumé text on the page is maintained in `frontend/index.html`.
