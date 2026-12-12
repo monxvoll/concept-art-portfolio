@@ -221,9 +221,17 @@ export class Collage {
             img.alt = art.title;
             img.className = 'collage__image';
 
-            // Fade-in when the image finishes loading
-            img.addEventListener('load', () => img.classList.add('loaded'));
-            if (img.complete) img.classList.add('loaded');
+            // Fade-in when the image finishes loading, and cache intrinsic dimensions
+            // in memory for older pieces that haven't been backfilled yet.
+            const onImageReady = () => {
+                if ((!art.width || !art.height) && img.naturalWidth > 0 && img.naturalHeight > 0) {
+                    art.width = img.naturalWidth;
+                    art.height = img.naturalHeight;
+                }
+                img.classList.add('loaded');
+            };
+            img.addEventListener('load', onImageReady);
+            if (img.complete) onImageReady();
 
             const overlay = document.createElement('div');
             overlay.className = 'collage__overlay';

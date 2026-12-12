@@ -431,6 +431,7 @@ body:not(.admin-mode) .modal__text-pane .ss-main {
     letter-spacing: 0.5px;
     padding: 10px 14px;
     cursor: pointer;
+    overflow-wrap: anywhere;
     transition: background 0.15s ease, color 0.15s ease;
 }
 

@@ -5,9 +5,16 @@
 body.admin-mode .ss-content {
     background: #111111 !important;
     border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 8px;
+    border-radius: 8px !important;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.8);
-    margin-top: 4px;
+}
+
+body.admin-mode .ss-content.ss-open-below {
+    translate: 0 4px;
+}
+
+body.admin-mode .ss-content.ss-open-above {
+    translate: 0 -4px;
 }
 
 body.admin-mode .ss-search {

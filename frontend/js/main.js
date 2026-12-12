@@ -69,7 +69,23 @@ document.addEventListener('DOMContentLoaded', async () => {
         history.scrollRestoration = 'manual';
     }
 
-    const byDateDesc = (a, b) => new Date(b.artwork_date) - new Date(a.artwork_date);
+    const parseDateValue = value => {
+        if (!value) return -Infinity;
+        const time = Date.parse(value);
+        return Number.isNaN(time) ? -Infinity : time;
+    };
+
+    const byDateDesc = (a, b) => {
+        const dateA = parseDateValue(a.artwork_date);
+        const dateB = parseDateValue(b.artwork_date);
+        if (dateA !== dateB) return dateB > dateA ? 1 : -1;
+
+        const createdA = parseDateValue(a.createdAt);
+        const createdB = parseDateValue(b.createdAt);
+        if (createdA !== createdB) return createdB > createdA ? 1 : -1;
+
+        return (a.id || '').localeCompare(b.id || '');
+    };
 
     // Read the artwork slug from the URL query string (?artwork=slug)
     const getUrlSlug = () => new URLSearchParams(window.location.search).get('artwork');

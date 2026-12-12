@@ -32,30 +32,28 @@ export function attachProjectSuggest(input) {
 
     const positionMenu = () => {
         const rect = input.getBoundingClientRect();
-        const viewportW = window.innerWidth;
-        const viewportH = window.innerHeight;
-        const width = Math.min(Math.max(rect.width, 200), viewportW - 16);
+        const viewportH = document.documentElement.clientHeight || window.innerHeight;
 
-        let left = rect.left;
-        if (left + width > viewportW - 8) {
-            left = Math.max(8, rect.right - width);
-        }
+        // Measure the fixed-positioning origin directly so CSS scrollbar-gutter
+        // (e.g. "stable both-edges") or visual viewport offsets never shift the menu.
+        menu.style.left = '0px';
+        menu.style.top = '0px';
+        menu.style.bottom = 'auto';
+        const origin = menu.getBoundingClientRect();
 
         const spaceBelow = viewportH - rect.bottom - 8;
         const spaceAbove = rect.top - 8;
         const openAbove = spaceBelow < 180 && spaceAbove > spaceBelow;
         const maxHeight = Math.max(96, Math.min(220, openAbove ? spaceAbove : spaceBelow));
 
-        menu.style.width = `${width}px`;
-        menu.style.left = `${left}px`;
+        menu.style.width = `${rect.width}px`;
         menu.style.maxHeight = `${maxHeight}px`;
+        menu.style.left = `${rect.left - origin.left}px`;
 
         if (openAbove) {
-            menu.style.top = 'auto';
-            menu.style.bottom = `${viewportH - rect.top + 4}px`;
+            menu.style.top = `${rect.top - origin.top - menu.offsetHeight - 4}px`;
         } else {
-            menu.style.bottom = 'auto';
-            menu.style.top = `${rect.bottom + 4}px`;
+            menu.style.top = `${rect.bottom - origin.top + 4}px`;
         }
     };
 

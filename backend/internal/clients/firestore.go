@@ -1,10 +1,13 @@
 package clients
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"slices"
 	"strings"
+	"time"
 
 	"cloud.google.com/go/firestore"
 	"google.golang.org/api/iterator"
@@ -94,9 +97,13 @@ func (f *FirestoreClient) GetArtworks(ctx context.Context) ([]models.Artwork, er
 		if err := doc.DataTo(&artwork); err != nil {
 			return nil, err
 		}
+		if artwork.ID == "" {
+			artwork.ID = doc.Ref.ID
+		}
 		artworks = append(artworks, artwork)
 	}
 
+	slices.SortFunc(artworks, compareArtworksDesc)
 	return artworks, nil
 }
 
@@ -146,7 +153,29 @@ func (f *FirestoreClient) GetArtworkByID(ctx context.Context, id string) (models
 	}
 	var artwork models.Artwork
 	err = doc.DataTo(&artwork)
+	if artwork.ID == "" {
+		artwork.ID = doc.Ref.ID
+	}
 	return artwork, err
+}
+
+func compareArtworksDesc(a, b models.Artwork) int {
+	ta, oka := time.Parse(time.DateOnly, a.ArtworkDate)
+	tb, okb := time.Parse(time.DateOnly, b.ArtworkDate)
+	switch {
+	case oka == nil && okb == nil:
+		if !ta.Equal(tb) {
+			return tb.Compare(ta)
+		}
+	case oka == nil:
+		return -1
+	case okb == nil:
+		return 1
+	}
+	if !a.CreatedAt.Equal(b.CreatedAt) {
+		return b.CreatedAt.Compare(a.CreatedAt)
+	}
+	return cmp.Compare(a.ID, b.ID)
 }
 
 // ReplaceResume swaps the asset atomically so concurrent uploads each clean up
