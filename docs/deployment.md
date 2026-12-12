@@ -35,16 +35,18 @@ Uptime monitor ──► GET https://concept-art-portfolio-api.onrender.com/ eve
 
 The Go toolchain version comes from `backend/go.mod`. Pick a region closer to your Firestore location by changing `region` in `render.yaml` before the first deploy. Render cannot move an existing service to another region.
 
-## 2. Cloudflare Pages (frontend)
+## 2. Cloudflare (frontend)
 
-1. In the Cloudflare Dashboard, go to **Workers & Pages > Create > Pages > Connect to Git** and select the repository.
-2. Use these build settings:
-   - Production branch: `main`
-   - Framework preset: `None`
+Cloudflare's dashboard deploys Git-connected static sites through **Workers & Pages** using Workers Static Assets, configured by [wrangler.jsonc](../wrangler.jsonc) (`assets.directory: "./frontend"`, with no Worker script, so static requests remain free and unlimited).
+
+1. In the Cloudflare Dashboard, go to **Workers & Pages > Create application > From Git repository > Continue with GitHub** and select the repository.
+2. Keep the defaults:
+   - Project name: `concept-art-portfolio`
    - Build command: leave empty
-   - Build output directory: `frontend`
-3. Deploy. The site is published at `https://<project>.pages.dev`.
-4. If that origin differs from `FRONTEND_ORIGIN` on Render, update the variable in Render and choose **Save, rebuild, and deploy** so the API picks up the change.
+   - Deploy command: `npx wrangler deploy`
+3. Click **Deploy**.
+4. To attach a custom domain, open the project and go to **Settings > Domains & Routes > Add > Custom domain**.
+5. Make sure `FRONTEND_ORIGIN` on Render matches the exact production origin (for example `https://dfcponguta.art`, with no trailing slash), and choose **Save, rebuild, and deploy** on Render if you changed it.
 
 On Pages, `js/defaultApiUrl.js` points the gallery to the Render API. When the Go server hosts the gallery instead, it replaces that module with `/api`.
 

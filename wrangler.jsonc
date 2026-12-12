@@ -1,0 +1,7 @@
+{
+  "name": "concept-art-portfolio",
+  "compatibility_date": "2026-06-01",
+  "assets": {
+    "directory": "./frontend"
+  }
+}
