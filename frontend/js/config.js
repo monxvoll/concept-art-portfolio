@@ -13,7 +13,7 @@ export const config = {
         "Creature Design",
         "Vehicle Design",
         "Keyframe Illustration",
-        "Matte Painting",
+        "Fan Art",
         "UI/UX Design"
     ],
     // Keyboard shortcut: Ctrl + Shift + this key opens the admin modal
